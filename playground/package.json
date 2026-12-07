@@ -20,6 +20,6 @@
     "vuetify-nuxt-module": "^1.0.0-rc.6"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@playwright/test": "^1.65.2"
   }
 }
