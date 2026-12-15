@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.9.1 (2026-12-15)
+
+A tab in Nuxt DevTools. Nothing in this release breaks an existing app.
+
+## New
+
+### An Airplane tab in Nuxt DevTools (#134, #136, #137)
+
+Run `nuxt dev`, open Nuxt DevTools and pick the plane. There is nothing to set up.
+
+- **Operations** lists every query, mutation and subscription with its handler file and hooks, and points out missing ones. Pick one to run it with variables, see its document, or see its **data flow**: a graph of the tables its hooks write and read, and who else uses them. Running a mutation there is real: it goes through your app's queue to your server.
+- **Activity** shows what the app did, step by step, with timings, retries and errors, in a color per kind.
+- **Queue** shows the changes not sent yet and what each is waiting for, with buttons to retry or roll back.
+- **Tables** shows the rows as your app does, next to the server's version where an unsent change touched one.
+
+The tab and the recording behind it exist in development only. A production build has none of it. It needs Vite, Nuxt's default builder.
+
+See [DevTools](https://treygrr.github.io/nuxt-airplane/guide/devtools).
+
+## Repository
+
+- The playground and the docs run on Nuxt 4.7.1. The module still supports Nuxt 4.0 and later. (#135)
+
 ## 0.9.0 (2026-12-15)
 
 Progress for prefetches, and current dependencies. One change needs a look before upgrading.
