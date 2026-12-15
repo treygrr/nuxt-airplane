@@ -2,10 +2,14 @@
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { app, live, openFile } from './bridge'
 import { declared, duration, template } from './format'
+import FlowView from './FlowView.vue'
+import { operation as picked } from './nav'
 
 const operations = live(app => app.operations())
 const search = ref('')
-const picked = ref<string>()
+const tabs = ['Run', 'Data flow', 'Document'] as const
+/** Stays as it is from one operation to the next. */
+const tab = ref<typeof tabs[number]>('Run')
 
 const groups = computed(() => {
   const wanted = search.value.trim().toLowerCase()
@@ -165,64 +169,96 @@ async function run() {
         >It threw: {{ operation.reads.error }}</span>
       </p>
 
-      <h3>Variables</h3>
-      <p
-        v-if="declared(operation.source).length"
-        class="dim mono"
+      <div
+        class="tabs"
+        role="tablist"
       >
-        {{ declared(operation.source).map(v => `${v.name}: ${v.type}`).join(', ') }}
-      </p>
-      <textarea
-        v-model="form.variables"
-        aria-label="Variables, as JSON"
-        spellcheck="false"
-        @keydown.ctrl.enter="run"
-        @keydown.meta.enter="run"
-      />
-      <p
-        v-if="operation.kind === 'mutation'"
-        class="notice"
-      >
-        This is the real thing: it goes through the app's queue and changes data on the server.
-      </p>
-      <p class="row">
         <button
-          class="main"
-          :disabled="form.running"
-          @click="run"
+          v-for="t in tabs"
+          :key="t"
+          role="tab"
+          :aria-selected="tab === t"
+          @click="tab = t"
         >
-          {{ { query: 'Run query', mutation: 'Run mutation', subscription: 'Subscribe' }[operation.kind] }}
+          {{ t }}
         </button>
-        <button
-          v-if="listening === operation.name"
-          @click="stop"
-        >
-          Unsubscribe
-        </button>
-        <span
-          v-if="form.running"
-          class="dim"
-        >Running</span>
-        <span
-          v-else-if="listening === operation.name"
-          class="dim"
-        >Listening: the latest event shows here</span>
-      </p>
-      <p
-        v-if="form.error"
-        class="bad"
-        role="alert"
-      >
-        {{ form.error }}
-      </p>
-      <pre v-if="form.result">{{ form.result }}</pre>
+      </div>
 
-      <h3>Document</h3>
-      <pre>{{ operation.source }}</pre>
+      <div
+        v-if="tab === 'Run'"
+        role="tabpanel"
+      >
+        <h3>Variables</h3>
+        <p
+          v-if="declared(operation.source).length"
+          class="dim mono"
+        >
+          {{ declared(operation.source).map(v => `${v.name}: ${v.type}`).join(', ') }}
+        </p>
+        <textarea
+          v-model="form.variables"
+          aria-label="Variables, as JSON"
+          spellcheck="false"
+          @keydown.ctrl.enter="run"
+          @keydown.meta.enter="run"
+        />
+        <p
+          v-if="operation.kind === 'mutation'"
+          class="notice"
+        >
+          This is the real thing: it goes through the app's queue and changes data on the server.
+        </p>
+        <p class="row">
+          <button
+            class="main"
+            :disabled="form.running"
+            @click="run"
+          >
+            {{ { query: 'Run query', mutation: 'Run mutation', subscription: 'Subscribe' }[operation.kind] }}
+          </button>
+          <button
+            v-if="listening === operation.name"
+            @click="stop"
+          >
+            Unsubscribe
+          </button>
+          <span
+            v-if="form.running"
+            class="dim"
+          >Running</span>
+          <span
+            v-else-if="listening === operation.name"
+            class="dim"
+          >Listening: the latest event shows here</span>
+        </p>
+        <p
+          v-if="form.error"
+          class="bad"
+          role="alert"
+        >
+          {{ form.error }}
+        </p>
+        <pre v-if="form.result">{{ form.result }}</pre>
+      </div>
+      <FlowView
+        v-else-if="tab === 'Data flow'"
+        role="tabpanel"
+        :operation="operation"
+      />
+      <pre
+        v-else
+        class="document"
+        role="tabpanel"
+      >{{ operation.source }}</pre>
     </div>
   </div>
 </template>
 
 <style scoped>
 .hooks { font-size: 11px; gap: 4px; }
+.tabs { border-bottom: 1px solid var(--line); display: flex; gap: 4px; margin: 16px 0 12px; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); margin-bottom: -1px; padding: 6px 10px; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.document { max-height: none; }
 </style>

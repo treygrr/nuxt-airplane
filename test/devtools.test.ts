@@ -9,6 +9,10 @@ import { traceHandlers } from '../src/runtime/devtools/trace'
 import { BRIDGE, createDevtools, noteOn, type Bridge } from '../src/runtime/devtools/bridge'
 import { declared, template } from '../src/runtime/devtools/ui/format'
 import { createEngine } from '../src/runtime/engine'
+import { createDb } from '../src/runtime/db'
+import { tablesInCode } from '../src/runtime/devtools/flow'
+import { watchTables } from '../src/runtime/devtools/watch-tables'
+import { resultAccessor } from '../src/runtime/helpers'
 import type { AirplaneDexie, OperationDocument } from '../src/runtime/types'
 import { remoteEngine, serveEngine, type Port } from '../src/runtime/worker'
 
@@ -170,6 +174,24 @@ describe.each([['on the page', false], ['in a worker', true]])('with the handler
   })
 })
 
+describe.each([['on the page', false], ['in a worker', true]])('the data flow with the handlers %s', (_, inWorker) => {
+  beforeEach(() => start(inWorker))
+
+  it('is guessed from the code first, then what was seen', async () => {
+    const links = async (name: string) => (await app.flow(name)).links
+    expect(await links('GetSites')).toEqual([])
+    await app.run('GetSites', {})
+    expect(await links('GetSites')).toEqual([{ hook: 'store', table: 'Site', write: true, seen: true }])
+    const { unsubscribe } = client.watchQuery('GetSites', {})!
+    await vi.waitFor(async () => expect(await links('GetSites')).toContainEqual({ hook: 'read', table: 'Site', read: true, seen: true }))
+    unsubscribe()
+    await app.run('CreateSite', { name: 'West' })
+    await vi.waitFor(async () => expect((await app.flow('CreateSite')).hooks.find(h => h.name === 'reconcile')).toMatchObject({ ran: true, resolves: true }))
+    const { tables } = await app.flow('CreateSite')
+    expect(tables).toEqual([{ name: 'Site', others: [{ name: 'GetSites', kind: 'query', read: true, write: true }] }])
+  })
+})
+
 describe('the bridge', () => {
   beforeEach(() => start(false))
 
@@ -229,6 +251,44 @@ it('hands back what a hook returns, and reports what it throws', async () => {
   expect(A!.apply).toThrow('boom')
   await expect(A!.merge!()).rejects.toThrow('boom')
   expect(runs).toMatchObject([{ hook: 'describe' }, { hook: 'apply', error: 'boom' }, { hook: 'merge', error: 'boom' }])
+})
+
+describe('the tables a hook uses', () => {
+  const use = async (hook: (ctx: { db: AirplaneDexie, result: (name: string) => { get: () => Promise<unknown> } }) => unknown) => {
+    const db = createDb(`uses-${++n}`, { Site: '&id, name', Item: '&id' })
+    await sites(db).put({ id: 's1', name: 'North' })
+    const { context, used } = watchTables({ db, result: resultAccessor(db) } as never)
+    const returned = await hook(context as never)
+    return { returned, tables: used.tables, db }
+  }
+
+  it('tells reads from writes, through a chain and a helper', async () => {
+    const rename = (table: ReturnType<typeof sites>) => table.where('name').equals('North').modify({ name: 'Up' })
+    const { db, tables } = await use(({ db }) => rename(sites(db)))
+    expect(tables).toEqual({ Site: { write: true } })
+    expect(await sites(db).get('s1')).toEqual({ id: 's1', name: 'Up' })
+    expect((await use(({ db }) => sites(db).orderBy('name').filter(s => s.name > 'A').toArray()))).toMatchObject({ returned: [{ id: 's1' }], tables: { Site: { read: true } } })
+    expect((await use(({ result }) => result('GetSites').get())).tables).toEqual({ results: { read: true } })
+  })
+
+  it('works inside a transaction, and counts a table only named as unused', async () => {
+    const { tables, returned } = await use(({ db }) => db.transaction('rw', sites(db), db.table('Item'), async () => {
+      await sites(db).put({ id: 's2', name: (await sites(db).get('s1'))!.name })
+      return sites(db).count()
+    }))
+    expect(returned).toBe(2)
+    expect(tables).toEqual({ Site: { read: true, write: true } })
+  })
+
+  it('finds them in the code', () => {
+    const names = ['Site', 'SiteItem', 'Order']
+    expect(tablesInCode('({ db }) => db.SiteItem.toArray()', names)).toEqual(['SiteItem'])
+    expect(tablesInCode('({ db }) => db.table("Order").get(1)', names)).toEqual(['Order'])
+    expect(tablesInCode('() => "Order a Site"', names)).toEqual([])
+    // Names are matched as they are, whatever characters they have.
+    expect(tablesInCode('db.table("a.b")', ['a.b', 'a+b', 'a\\'])).toEqual(['a.b'])
+    expect(tablesInCode('db.table("axb")', ['a.b'])).toEqual([])
+  })
 })
 
 it('points out the hook whose absence surprises', () => {
