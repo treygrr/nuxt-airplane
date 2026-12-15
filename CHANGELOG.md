@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.8.0 (2026-12-15)
+
+Subscriptions. Nothing in this release breaks an existing app.
+
+## New
+
+### Subscriptions (#126)
+
+`useAirplaneSubscription` follows a subscription the way `useAirplaneQuery` follows a query. Each event goes through its handler into the tables, so every query that reads them shows it.
+
+```ts
+// app/airplane/subscriptions/order-changed.ts
+export default defineSubscriptionHandler('OrderChanged', {
+  store: ({ db }, data) => db.Order.put(data.orderChanged),
+})
+
+// in a component
+const { data, connected, ended, error, restart } = useAirplaneSubscription('OrderChanged')
+```
+
+- **Two transports.** Server-Sent Events on your GraphQL endpoint by default, or WebSocket (`graphql-transport-ws`) with the new option `subscriptions: { endpoint, protocol }`. Over WebSocket your `headers` go in the connection's first message, or what `connectionParams` in `defineAirplaneRequest` returns.
+- **Offline and back.** The connection closes offline, opens again online, and is retried when it breaks. Events sent in between are lost, so the queries on the page that fill the same tables are fetched again; a handler can name others in `refetch`.
+- **Without a handler** nothing is stored and `data` is the last event. `onData` is called once for each event, in order.
+- **Changes still in the queue stay on top** of what an event brings, and rolling one back shows what the event said.
+- **Shared.** Components asking for the same subscription use one connection per tab.
+
+Every open tab stores each event, so write values in `store`, not increments. Over HTTP/1.1, Server-Sent Events count towards the browser's six connections per host: use HTTP/2 or WebSocket if you have several. See the [guide](https://treygrr.github.io/nuxt-airplane/guide/subscriptions).
+
+## Changed
+
+- **`handlers.generate` also writes a file for each subscription** that has no handler. If you have it on and have subscription documents, expect new files under `subscriptions/`. (#126)
+
+## Docs
+
+- Pages for subscriptions, `useAirplaneSubscription` and `defineSubscriptionHandlers`. (#126)
+- **A new logo**, in the README, the docs and on the docs homepage, where it is animated. (#114)
+
 ## 0.7.1 (2026-11-19)
 
 A small release: nothing changes in how the module behaves.
