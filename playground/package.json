@@ -17,7 +17,7 @@
     "@treygrr/nuxt-airplane": "file:..",
     "graphql": "^17.0.2",
     "graphql-ws": "^6.5.0",
-    "nuxt": "^4.6.3",
+    "nuxt": "^4.7.1",
     "vuetify": "^4.4.0",
     "vuetify-nuxt-module": "^1.0.0-rc.8"
   },

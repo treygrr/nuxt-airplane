@@ -20,7 +20,7 @@
     "@nuxtjs/mdc": "^0.23.2",
     "@takumi-rs/core": "^2.23.2",
     "@vueuse/core": "^15.1.0",
-    "nuxt": "^4.6.3",
+    "nuxt": "^4.7.1",
     "nuxt-llms": "0.3.2",
     "nuxt-og-image": "^7.4.0",
     "tailwindcss": "^4.3.5",
