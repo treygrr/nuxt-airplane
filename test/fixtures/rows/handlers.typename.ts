@@ -3,7 +3,7 @@
 // every line still compiles with no cast. Type-checked by codegen.test.
 import type { ItemRow, SiteCardFragment, SiteRow } from '#types'
 import { hasFields } from '../../../src/runtime/hasFields'
-import type { AirplaneDexie, MutationResult, QueryHandler, QueryResult } from '../../../src/runtime/types'
+import type { AirplaneDexie, MutationResult, QueryHandler, QueryResult, SubscriptionHandler } from '../../../src/runtime/types'
 
 declare const db: AirplaneDexie
 declare const sites: QueryResult<'GetSites'>
@@ -76,3 +76,16 @@ export function bare(): SiteCardFragment {
   // @ts-expect-error `__typename` is missing
   return { id: 's1', name: 'x', archived: false, owner: null }
 }
+
+// A subscription's event goes into the tables as a response does, and comes back out.
+export const siteChanged: SubscriptionHandler<'SiteChanged', { archived: boolean }> = {
+  local: { archived: false },
+  store: ({ db }, data) => db.Site.put(data.siteChanged),
+  read: async ({ db, variables, local }) => {
+    const row = await db.Site.get(variables.id)
+    return hasFields(row, 'archived', 'owner') && row.archived === local.archived ? { siteChanged: row } : null
+  },
+  refetch: ['GetSites'],
+}
+// @ts-expect-error `id` is the subscription's own variable
+export const clash: SubscriptionHandler<'SiteChanged', { id: string }> = { local: { id: '' } }

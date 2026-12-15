@@ -9,12 +9,14 @@ export const DEFINE_HELPERS = [
   'defineMutationHandlers',
   'defineQueryHandler',
   'defineQueryHandlers',
+  'defineSubscriptionHandler',
+  'defineSubscriptionHandlers',
   'defineAirplaneStores',
   'defineAirplaneRequest',
 ] as const
 
 /** Hint appended to the build error. */
-export const WRAP_HINT = 'Wrap it in defineMutationHandlers(...) / defineQueryHandler(name, ...) / defineAirplaneStores(...) / defineAirplaneRequest(...), or export it from outside the handlers directory.'
+export const WRAP_HINT = 'Wrap it in defineMutationHandlers(...) / defineQueryHandler(name, ...) / defineSubscriptionHandler(name, ...) / defineAirplaneStores(...) / defineAirplaneRequest(...), or export it from outside the handlers directory.'
 
 /** Drops block comments and whole-line / trailing `//` comments (not `://` in URLs). */
 function stripComments(source: string) {

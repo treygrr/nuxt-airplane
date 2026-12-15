@@ -26,6 +26,7 @@ useHead({ title: 'Lab · Toolshed' })
       >
         <!-- An online query: rendered on the server with the counters in it. -->
         <ServerCounters class="mb-4" />
+        <LiveActivity class="mb-4" />
         <ClientOnly>
           <LocalNumbers />
         </ClientOnly>

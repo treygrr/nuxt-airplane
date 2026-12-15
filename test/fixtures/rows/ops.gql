@@ -7,3 +7,4 @@ query Me { me { id name email } }
 mutation RenameSite($id: ID!, $name: String!) { renameSite(id: $id, name: $name) { id name } }
 mutation CreateSite($name: String!) { createSite(name: $name) { ...SiteCard } }
 mutation SetOnHand($id: ID!, $onHand: Int!) { setOnHand(id: $id, onHand: $onHand) { id onHand } }
+subscription SiteChanged($id: ID!) { siteChanged(id: $id) { ...SiteCard } }

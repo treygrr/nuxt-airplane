@@ -117,7 +117,7 @@ Everything from your GraphQL documents
   Typed by name
 
   #description
-  Every named query and mutation becomes `useAirplaneQuery('Name')` / `useMutation('Name')`, with `data` and variables typed from the schema.
+  Every named operation becomes `useAirplaneQuery('Name')`, `useMutation('Name')` or `useAirplaneSubscription('Name')`, with `data` and variables typed from the schema.
   :::
 
   :::u-page-feature

@@ -16,6 +16,11 @@ export function useOrder(id: MaybeRefOrGetter<string>) {
   return { ...query, order: computed(() => query.data.value?.order ?? null) }
 }
 
+/** Follows the orders: each one that changes is stored, and whatever shows it follows. */
+export function useOrderUpdates() {
+  return useAirplaneSubscription('OrderChanged')
+}
+
 export function usePlaceOrder() {
   return useMutation('PlaceOrder', { queue: false })
 }

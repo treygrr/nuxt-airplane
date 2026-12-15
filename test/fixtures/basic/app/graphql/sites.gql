@@ -15,3 +15,9 @@ mutation ArchiveSite($id: ID!) {
     ...SiteFields
   }
 }
+
+subscription SiteChanged {
+  siteChanged {
+    ...SiteFields
+  }
+}

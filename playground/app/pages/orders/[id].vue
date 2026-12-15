@@ -6,14 +6,11 @@ import { mdiArrowLeft, mdiCartArrowDown, mdiCheckCircleOutline } from '@mdi/js'
 // cart, each as its own change, so a long order is a burst of them.
 const route = useRoute()
 const id = computed(() => String(route.params.id))
-const { order, loading, refresh } = useOrder(id)
+const { order, loading } = useOrder(id)
+const { connected } = useOrderUpdates()
 const cancel = useCancelOrder()
 const { add } = useCart()
 useHead({ title: () => `Order ${order.value?.number ?? ''} · Toolshed` })
-
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(refresh, 10_000)))
-onBeforeUnmount(() => clearInterval(timer))
 
 const confirmCancel = ref(false)
 const reordered = ref(false)
@@ -53,9 +50,13 @@ async function reorder() {
     />
     <template v-else>
       <div class="d-flex align-center flex-wrap ga-3 mb-6">
-        <h1 class="text-headline-medium font-weight-bold me-auto">
+        <h1 class="text-headline-medium font-weight-bold">
           Order {{ order.number }}
         </h1>
+        <LiveChip
+          :connected="connected"
+          class="me-auto"
+        />
         <v-btn
           :prepend-icon="mdiCartArrowDown"
           variant="tonal"

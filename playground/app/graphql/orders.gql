@@ -45,3 +45,10 @@ mutation CancelOrder($id: ID!) {
     ...OrderFields
   }
 }
+
+# An order was placed, cancelled, or moved on.
+subscription OrderChanged {
+  orderChanged {
+    ...OrderFields
+  }
+}

@@ -4,8 +4,9 @@
 // change to what a site holds changes what the shop can sell.
 
 import { type SiteItemSort, siteItemOrder } from '#shared/siteItemSort'
+import { listen } from '../../utils/events'
 import { catalogChanged, fail, mutation, nextId, store, type RequestContext } from '../../utils/lab'
-import { findVariant, fitRestock, paginate, restockProblem, siteCartLineView, siteItemId, siteItemView, siteView } from '../../utils/shop'
+import { findVariant, fitRestock, paginate, restockProblem, siteCartLineView, siteItemChanged, siteItemId, siteItemView, siteView } from '../../utils/shop'
 import type { Site } from '../../utils/seed'
 
 const findSite = (id: string) => store().sites.find(s => s.id === id) ?? fail('NOT_FOUND', `No site ${id}`)
@@ -116,6 +117,7 @@ export const inventory = {
         site.items.set(variantId, onHand ?? 0)
         site.levels.set(variantId, { min: min ?? 0, max: max ?? 0 })
         catalogChanged()
+        siteItemChanged(site, variantId)
         return siteItemView(site, variantId)
       }),
 
@@ -126,6 +128,7 @@ export const inventory = {
         checkOnHand(onHand)
         site.items.set(variantId, onHand)
         catalogChanged()
+        siteItemChanged(site, variantId)
         return siteItemView(site, variantId)
       }),
 
@@ -135,6 +138,7 @@ export const inventory = {
         holding(site, variantId)
         checkLevels(min, max)
         site.levels.set(variantId, { min, max })
+        siteItemChanged(site, variantId)
         return siteItemView(site, variantId)
       }),
 
@@ -145,6 +149,7 @@ export const inventory = {
         site.levels.delete(variantId)
         site.cart.delete(variantId)
         catalogChanged()
+        siteItemChanged(site, variantId)
         return siteItemId(siteId, variantId)
       }),
 
@@ -199,7 +204,14 @@ export const inventory = {
         for (const [variantId, line] of restocked) site.items.set(variantId, (site.items.get(variantId) ?? 0) + line.quantity)
         site.cart.clear()
         catalogChanged()
+        for (const [variantId] of restocked) siteItemChanged(site, variantId)
         return { site: siteView(site), items: restocked.map(([variantId]) => siteItemView(site, variantId)) }
       }),
+  },
+  Subscription: {
+    siteItemChanged: {
+      subscribe: (_: unknown, { siteId }: { siteId: string }) => listen(`site:${findSite(siteId).id}`),
+      resolve: (change: unknown) => change,
+    },
   },
 }

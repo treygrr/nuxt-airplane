@@ -1,9 +1,36 @@
+import { heard, listen, publish } from '../../utils/events'
 import { catalogChanged, fail, mutation, nextId, store, type RequestContext } from '../../utils/lab'
 import { cartLineView, orderStatus, orderView, returnStock, stockOf, takeStock, totals, touchCart } from '../../utils/shop'
 import type { Order } from '../../utils/seed'
 
 const findOrder = (id: string) => store().orders.find(o => o.id === id) ?? fail('NOT_FOUND', `No order ${id}`)
 const newestFirst = (a: Order, b: Order) => b.placedAt.localeCompare(a.placedAt)
+
+// An order's status follows the clock, which tells nobody. While someone
+// follows the orders, they are looked at every second, and one that moved on
+// since the last look is an event.
+const lastSeen = new Map<string, string>()
+let watching: ReturnType<typeof setInterval> | undefined
+
+function changed(order: Order) {
+  lastSeen.set(order.id, orderStatus(order))
+  publish('orders', () => orderView(order))
+}
+
+function watchOrders() {
+  if (watching) return
+  for (const order of store().orders) lastSeen.set(order.id, orderStatus(order))
+  watching = setInterval(() => {
+    if (!heard('orders')) {
+      clearInterval(watching)
+      watching = undefined
+      return
+    }
+    for (const order of store().orders) {
+      if (lastSeen.get(order.id) !== orderStatus(order)) changed(order)
+    }
+  }, 1000)
+}
 
 export const orders = {
   Query: {
@@ -47,6 +74,7 @@ export const orders = {
         data.cart.couponCode = null
         touchCart()
         catalogChanged()
+        changed(order)
         return orderView(order)
       }),
 
@@ -58,6 +86,7 @@ export const orders = {
         order.fixedStatus = 'CANCELLED'
         for (const line of order.lines) returnStock(line.variantId, line.quantity)
         catalogChanged()
+        changed(order)
         return orderView(order)
       }),
 
@@ -66,5 +95,14 @@ export const orders = {
         store().backInStock.add(variantId)
         return true
       }),
+  },
+  Subscription: {
+    orderChanged: {
+      subscribe: () => {
+        watchOrders()
+        return listen<ReturnType<typeof orderView>>('orders')
+      },
+      resolve: (order: ReturnType<typeof orderView>) => order,
+    },
   },
 }

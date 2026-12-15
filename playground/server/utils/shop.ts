@@ -2,6 +2,7 @@
 // when it is asked for, so the answer a mutation gives is a snapshot: what
 // the idempotency cache hands back to a retry is what the first attempt saw.
 
+import { publish } from './events'
 import { catalogStamp, fail, store } from './lab'
 import { FREE_SHIPPING, SHIPPING, TAX_RATE, type Order, type Product, type Site, type Variant } from './seed'
 
@@ -62,6 +63,7 @@ export function takeStock(variantId: string, quantity: number, name: string) {
   for (const site of sites) {
     const take = Math.min(left, site.items.get(variantId)!)
     site.items.set(variantId, site.items.get(variantId)! - take)
+    siteItemChanged(site, variantId)
     left -= take
     if (!left) break
   }
@@ -71,7 +73,16 @@ export function takeStock(variantId: string, quantity: number, name: string) {
 export function returnStock(variantId: string, quantity: number) {
   const active = store().sites.filter(s => !s.archived)
   const site = active.find(s => s.items.has(variantId)) ?? active[0]
-  if (site) site.items.set(variantId, (site.items.get(variantId) ?? 0) + quantity)
+  if (!site) return
+  site.items.set(variantId, (site.items.get(variantId) ?? 0) + quantity)
+  siteItemChanged(site, variantId)
+}
+
+/** Tells whoever follows the site what it holds of a variant now, or that it no longer does. */
+export function siteItemChanged(site: Site, variantId: string) {
+  publish(`site:${site.id}`, () => site.items.has(variantId)
+    ? { site: siteView(site), item: siteItemView(site, variantId), removedId: null }
+    : { site: siteView(site), item: null, removedId: siteItemId(site.id, variantId) })
 }
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,7 @@ import { generateTypes, loadDocuments, loadSchema, type LoadedDocuments } from '
 import { generateHandlerFiles } from './scaffold'
 import { loadStoreFiles, renderSchema } from './schema'
 import { DEFINE_HELPERS, WRAP_HINT, defaultExportHelper, findUntaggedDefaultExport, mentionedTables } from './handlers'
-import type { PersistedQueriesMode } from './runtime/types'
+import type { PersistedQueriesMode, SubscriptionsConfig } from './runtime/types'
 
 /** Where the GraphQL schema comes from; types are generated from it at build time. */
 export interface SchemaOptions {
@@ -33,12 +33,12 @@ export interface SchemaOptions {
 
 /** The files that say what each operation means for the local data, and where they run. */
 export interface HandlersOptions {
-  /** Directory, relative to `srcDir`, scanned for `defineMutationHandlers` / `defineQueryHandlers` / `defineAirplaneStores` files. */
+  /** Directory, relative to `srcDir`, scanned for `defineMutationHandlers` / `defineQueryHandlers` / `defineSubscriptionHandlers` / `defineAirplaneStores` files. */
   dir: string
   /**
    * Write a handler file, with its hooks in place and their bodies empty, for
-   * every query and mutation that has none: `mutations/<name>.ts` and
-   * `queries/<name>.ts` under `dir`. Runs when the app is prepared, built or
+   * every operation that has none: `mutations/<name>.ts`,
+   * `queries/<name>.ts` and `subscriptions/<name>.ts` under `dir`. Runs when the app is prepared, built or
    * started, and in dev whenever an operation is added. A file that exists is
    * never touched. Default `false`.
    */
@@ -74,6 +74,19 @@ export interface DatabaseOptions {
   schemaFile?: string
 }
 
+/** Where subscriptions go, and over what. */
+export interface SubscriptionsOptions {
+  /** URL for subscriptions, when it is not the `endpoint`. A `ws://` or `wss://` one means WebSocket. */
+  endpoint?: string
+  /**
+   * - `'sse'`: Server-Sent Events, an ordinary request answered with a
+   *   stream (GraphQL Yoga, `graphql-sse`). The default.
+   * - `'ws'`: WebSocket with the `graphql-transport-ws` protocol
+   *   (`graphql-ws`, as used with Apollo Server, Hasura and others).
+   */
+  protocol?: SubscriptionsConfig['protocol']
+}
+
 export interface ModuleOptions {
   /** URL of the GraphQL endpoint. A path like `/api/graphql` is resolved against the app's own origin. */
   endpoint: string
@@ -95,6 +108,8 @@ export interface ModuleOptions {
    *   server from the manifest written to `.nuxt/nuxt-airplane/persisted-queries.json`.
    */
   persistedQueries: PersistedQueriesMode
+  /** Where subscriptions go and over what, when not to `endpoint` as Server-Sent Events. */
+  subscriptions: SubscriptionsOptions
   /** Globs, relative to `srcDir`, of the `.gql` / `.graphql` files holding the operations. */
   documents: string[]
   /** Where the schema comes from. */
@@ -115,7 +130,7 @@ export interface ModuleOptions {
 }
 
 /** The composables an app calls, auto-imported under these names unless `imports` renames them. */
-export const COMPOSABLES = ['useAirplaneQuery', 'useOnlineQuery', 'useMutation', 'useSync', 'useAirplane'] as const
+export const COMPOSABLES = ['useAirplaneQuery', 'useOnlineQuery', 'useAirplaneSubscription', 'useMutation', 'useSync', 'useAirplane'] as const
 export type ComposableName = typeof COMPOSABLES[number]
 
 /**
@@ -126,6 +141,7 @@ export type ComposableName = typeof COMPOSABLES[number]
 export const TYPES = [
   'QueryName', 'QueryResult', 'QueryVariables',
   'MutationName', 'MutationResult', 'MutationVariables',
+  'SubscriptionName', 'SubscriptionResult', 'SubscriptionVariables',
   'MutationRow', 'AirplaneDexie',
 ] as const
 
@@ -189,6 +205,7 @@ export default defineNuxtModule<ModuleOptions>({
     endpoint: '/api/graphql',
     persistedQueries: false,
     startOffline: false,
+    subscriptions: {},
     documents: ['**/*.gql', '**/*.graphql'],
     schema: {},
     handlers: { dir: 'airplane', generate: false, worker: true },
@@ -217,6 +234,8 @@ export default defineNuxtModule<ModuleOptions>({
       persistedQueries: options.persistedQueries || '',
       worker: options.handlers.worker,
       startOffline: options.startOffline,
+      // Strings, so each can be set with an environment variable.
+      subscriptions: { endpoint: options.subscriptions.endpoint ?? '', protocol: options.subscriptions.protocol ?? '' },
     }
 
     nuxt.options.build.transpile.push(resolver.resolve('./runtime'))

@@ -18,3 +18,14 @@ query LabStats {
     log
   }
 }
+
+# Each mutation as the server deals with it. No handler keeps it either.
+subscription LabActivity {
+  labActivity {
+    at
+    op
+    entity
+    outcome
+    error
+  }
+}

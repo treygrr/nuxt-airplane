@@ -8,7 +8,9 @@ import { defineMutationHandler } from './composables/defineMutationHandler'
 import { defineMutationHandlers } from './composables/defineMutationHandlers'
 import { defineQueryHandler } from './composables/defineQueryHandler'
 import { defineQueryHandlers } from './composables/defineQueryHandlers'
+import { defineSubscriptionHandler } from './composables/defineSubscriptionHandler'
+import { defineSubscriptionHandlers } from './composables/defineSubscriptionHandlers'
 import { hasFields } from './hasFields'
 import { isTempId } from './tempIds'
 
-Object.assign(globalThis, { defineAirplaneRequest, defineAirplaneStores, defineMutationHandler, defineMutationHandlers, defineQueryHandler, defineQueryHandlers, hasFields, isTempId })
+Object.assign(globalThis, { defineAirplaneRequest, defineAirplaneStores, defineMutationHandler, defineMutationHandlers, defineQueryHandler, defineQueryHandlers, defineSubscriptionHandler, defineSubscriptionHandlers, hasFields, isTempId })

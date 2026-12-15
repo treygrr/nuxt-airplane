@@ -22,6 +22,7 @@ Give it a GraphQL endpoint and your `.gql` files. It hands back an app that does
 - 🏷️ **Typed by name.** Every operation becomes `useAirplaneQuery('GetSites')` or `useMutation('RenameSite')`, typed from your schema. Typos don't compile.
 - 🗄️ **Data lives on the device.** Results are stored as rows in IndexedDB, in tables worked out from your documents. Components read the tables, so a search works offline even if nobody ran it online.
 - 📬 **Changes wait their turn.** A mutation shows up on screen at once and joins a queue that survives reloads. Back on the ground, the queue is sent in order.
+- 🔴 **Live when there's signal.** `useAirplaneSubscription('OrderChanged')` writes each event into the same tables, so every screen follows. It reconnects and catches up by itself.
 - ↩️ **Undo before it lands.** Any change still in the queue can be rolled back, or retried if the server said no.
 - 📡 **You know where you stand.** `useSync()` says whether you're online, what's pending and what failed. It can even hold the app offline on purpose.
 

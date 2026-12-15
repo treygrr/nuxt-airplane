@@ -13,6 +13,7 @@ const SDL = `
   type Site { id: ID!, name: String!, archived: Boolean! }
   type Query { sites(archived: Boolean): [Site!]!, site(id: ID!): Site }
   type Mutation { renameSite(id: ID!, name: String!): Site! }
+  type Subscription { siteChanged(id: ID!): Site! }
 `
 
 async function tempDir() {
@@ -405,6 +406,7 @@ describe('generateTypes', () => {
     await writeFile(join(dir, 'ops.gql'), `
       query GetSites($archived: Boolean) { sites(archived: $archived) { id name } }
       mutation RenameSite($id: ID!, $name: String!) { renameSite(id: $id, name: $name) { id } }
+      subscription SiteChanged($id: ID!) { siteChanged(id: $id) { id name } }
     `)
     return loadDocuments(['*.gql'], dir, log())
   }
@@ -416,6 +418,7 @@ describe('generateTypes', () => {
     expect(out).toContain('export type RenameSiteMutation = ')
     expect(out).toContain('"GetSites": { result: GetSitesQuery, variables: GetSitesQueryVariables }')
     expect(out).toContain('"RenameSite": { result: RenameSiteMutation, variables: RenameSiteMutationVariables }')
+    expect(out).toMatch(/interface NuxtAirplaneSubscriptions \{\s+"SiteChanged": \{ result: SiteChangedSubscription, variables: SiteChangedSubscriptionVariables \}/)
     expect(out).toContain(`declare module '#nuxt-airplane/documents'`)
     // ID is a string on the wire.
     expect(out).toMatch(/id: string/)

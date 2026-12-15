@@ -120,10 +120,10 @@ describe('handlers.generate', () => {
     expect(declaresHandler(`// GetSites: handled elsewhere\nexport default defineQueryHandler('GetSite', {})`, 'GetSites')).toBe(false)
   })
 
-  it('writes a file with empty hooks for each query and mutation, and none for a subscription', async () => {
+  it('writes a file with empty hooks for each operation', async () => {
     const { written, behindIndex } = await generateHandlerFiles(dir, ops)
-    expect(await list()).toEqual(['mutations/archive-site.ts', 'mutations/rename-site.ts', 'mutations/send-http-ping.ts', 'queries/get-sites.ts'])
-    expect(written).toHaveLength(4)
+    expect(await list()).toEqual(['mutations/archive-site.ts', 'mutations/rename-site.ts', 'mutations/send-http-ping.ts', 'queries/get-sites.ts', 'subscriptions/on-site-changed.ts'])
+    expect(written).toHaveLength(5)
     expect(behindIndex).toEqual([])
 
     const mutation = await readFile(join(dir, 'mutations/rename-site.ts'), 'utf8')
@@ -138,6 +138,11 @@ describe('handlers.generate', () => {
     expect(query).toContain('//   query GetSites {\n//     sites { id name }\n//   }')
     expect(query).toMatch(/store\(\) \{\s*\},/)
     expect(query).toMatch(/read\(\) \{\s*return null\s*\},/)
+    const subscription = await readFile(join(dir, 'subscriptions/on-site-changed.ts'), 'utf8')
+    expect(subscription).toContain(`export default defineSubscriptionHandler('OnSiteChanged', {`)
+    expect(subscription).toMatch(/store\(\) \{\s*\},/)
+    expect(findUntaggedDefaultExport(subscription)).toBeNull()
+    expect(declaresHandler(subscription, 'OnSiteChanged')).toBe(true)
     expect(query).toContain('// For a result with no `id`, `store: \'result\'` keeps it whole and needs no `read`.')
   })
 
@@ -147,7 +152,7 @@ describe('handlers.generate', () => {
     // Same file name as the scaffold would use, but about something else.
     await writeFile(join(dir, 'mutations/archive-site.ts'), 'export const mine = true\n')
     const { written } = await generateHandlerFiles(dir, ops)
-    expect(written.map(f => f.slice(dir.length + 1))).toEqual(['queries/get-sites.ts', 'mutations/send-http-ping.ts'])
+    expect(written.map(f => f.slice(dir.length + 1))).toEqual(['queries/get-sites.ts', 'mutations/send-http-ping.ts', 'subscriptions/on-site-changed.ts'])
     expect(await readFile(join(dir, 'mutations/archive-site.ts'), 'utf8')).toBe('export const mine = true\n')
 
     // A second run has nothing left to do, and edits made since are kept.

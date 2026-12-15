@@ -72,20 +72,25 @@
     "graphql": "^16.8.0 || ^17.0.0"
   },
   "devDependencies": {
+    "@graphql-tools/schema": "^11.0.10",
     "@nuxt/devtools": "^4.1.0",
     "@nuxt/eslint-config": "^1.17.0",
     "@nuxt/module-builder": "^1.0.3",
     "@nuxt/schema": "^4.6.3",
     "@nuxt/test-utils": "^4.3.3",
     "@types/node": "latest",
+    "@types/ws": "^8.18.2",
     "changelogen": "^0.6.2",
     "eslint": "^10.12.0",
     "fake-indexeddb": "^6.2.7",
     "graphql": "^17.0.2",
+    "graphql-sse": "^2.6.4",
+    "graphql-ws": "^6.5.0",
     "nuxt": "^4.6.3",
     "typescript": "6.0.3",
     "vitest": "^5.0.3",
-    "vue-tsc": "^3.3.12"
+    "vue-tsc": "^3.3.12",
+    "ws": "^8.23.2"
   },
   "overrides": {
     "minimatch": "^11.0.1",

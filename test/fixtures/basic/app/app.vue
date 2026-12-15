@@ -7,6 +7,8 @@ const { online, synced, pending } = useAirplaneSync()
 const live = useOnlineQuery('GetSites')
 // Off: sends nothing, on the server or in the browser.
 const off = useOnlineQuery('GetSites', undefined, { enabled: false })
+// Nothing to follow while rendering on the server.
+const events = useAirplaneSubscription('SiteChanged')
 </script>
 
 <template>
@@ -19,6 +21,7 @@ const off = useOnlineQuery('GetSites', undefined, { enabled: false })
     <p>sites:{{ data?.sites.length ?? 0 }}</p>
     <p>live:{{ live.data.value?.sites[0]?.name ?? 'none' }}</p>
     <p>live-fetching:{{ live.fetching.value }}</p>
+    <p>events:{{ events.connected.value }}/{{ events.loading.value }}</p>
     <p>off-fetching:{{ off.fetching.value }}</p>
     <p>live-temp:{{ isTempId(live.data.value?.sites[0]?.id) }}</p>
   </div>
