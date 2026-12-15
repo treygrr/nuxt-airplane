@@ -58,6 +58,7 @@ const state = computed(() => {
         >
           {{ sync.lastError.value }}
         </div>
+        <OfflineProgress class="mt-3" />
         <OfflineSwitch class="mt-2" />
         <OfflineCatalogSwitch />
       </v-card-text>

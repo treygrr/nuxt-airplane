@@ -45,7 +45,11 @@ const generators = [
     label: 'Prefetch the whole catalog',
     run: () => measure('Prefetch the whole catalog', async () => {
       await airplane!.fetchQuery('GetProducts', { first: 24 })
-      await until(() => sync.prefetching.value === 0)
+      await until(() => {
+        const walk = sync.prefetchProgress.value.GetProducts
+        if (walk?.total) progress.value = `${walk.done!.toLocaleString()} / ${walk.total.toLocaleString()}`
+        return !walk
+      })
       return {}
     }),
   },

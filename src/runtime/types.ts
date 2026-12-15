@@ -388,6 +388,25 @@ export interface QueryPrefetch<N extends QueryName = QueryName> {
   maxPages?: number
   /** Skip the run when this returns `false`: metered connection, feature flag, user setting… */
   when?: () => boolean
+  /**
+   * How far along the run is once this page is in, for
+   * `useSync().prefetchProgress`. Called for every page, the first included.
+   * Where the variables do not say (an opaque cursor), add to `previous`,
+   * what it returned for the page before.
+   */
+  progress?: (data: QueryResult<N>, variables: QueryVariables<N>, previous: PrefetchMeasure | undefined) => PrefetchMeasure
+}
+
+/** What a handler's `prefetch.progress` says: so many of so many, in whatever it counts. */
+export interface PrefetchMeasure {
+  done: number
+  total: number
+}
+
+/** How far along the background run of one query is; see `useSync().prefetchProgress`. */
+export interface PrefetchProgress extends Partial<PrefetchMeasure> {
+  /** Pages stored so far, the first included: 0 while that one is on its way. */
+  pages: number
 }
 
 /**

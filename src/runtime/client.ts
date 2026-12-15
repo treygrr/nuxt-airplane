@@ -21,6 +21,8 @@ import {
   type AirplaneRuntimeConfig,
   type Locals,
   type QueryHandler,
+  type PrefetchMeasure,
+  type PrefetchProgress,
   type QueryName,
   type SubscriptionHandler,
 } from './types'
@@ -166,8 +168,12 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
     lastError: null as string | null,
     /** When the next attempt is due after a sync that could not get through, as a timestamp. */
     retryAt: null as number | null,
-    /** Paginated queries currently being walked to the end by `prefetch`. */
-    prefetching: 0,
+    /** The paginated queries being walked to the end by `prefetch`, and how far along each is. */
+    prefetchProgress: {} as Partial<Record<string, PrefetchProgress>>,
+    /** How many they are. */
+    get prefetching(): number {
+      return Object.keys(this.prefetchProgress).length
+    },
     /** Syncs are let through: from the start, or once `start()` was called (the first page has hydrated). */
     started: options.autoStart !== false,
   })
@@ -403,10 +409,17 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
       accepted,
       promise: (async () => {
         await ready
-        const data = await request<T>(name, variables)
-        await keep(name, variables, data)
-        if (queryHandler(name)?.prefetch) void prefetch(name, variables, data)
-        return data
+        const arrived = expectWalk(name)
+        try {
+          const data = await request<T>(name, variables)
+          await keep(name, variables, data)
+          if (queryHandler(name)?.prefetch) void prefetch(name, variables, data)
+          return data
+        }
+        finally {
+          // After `prefetch` has taken over, so the walk is never seen to stop in between.
+          arrived()
+        }
       })().finally(() => {
         if (inflight.get(key) === entry) inflight.delete(key)
       }),
@@ -443,6 +456,33 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
 
   /** Documents whose remaining pages are being fetched right now. */
   const prefetching = new Set<string>()
+  /** First pages on their way, by document: each may start a walk. */
+  const firstPages = new Map<string, number>()
+
+  /** Shows a walk of `name` from the request for its first page on. Returns what to call when that is over. */
+  function expectWalk(name: string) {
+    const p = queryHandler(name)?.prefetch
+    try {
+      if (!p || !state.online || (p.when && !p.when())) return () => {}
+    }
+    catch {
+      // `prefetch` asks again once the page is in. It is no reason to fail the fetch.
+      return () => {}
+    }
+    firstPages.set(name, (firstPages.get(name) ?? 0) + 1)
+    state.prefetchProgress[name] ??= { pages: 0 }
+    return () => {
+      firstPages.set(name, firstPages.get(name)! - 1)
+      settleWalk(name)
+    }
+  }
+
+  /** Once `name` is not walked any more: nothing to show, unless another first page is on its way. */
+  function settleWalk(name: string) {
+    if (prefetching.has(name)) return
+    if (firstPages.get(name)) state.prefetchProgress[name] = { pages: 0 }
+    else Reflect.deleteProperty(state.prefetchProgress, name)
+  }
 
   /**
    * Follows `prefetch.next` from the page just fetched until it returns
@@ -452,11 +492,23 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
     const p = queryHandler(name)?.prefetch
     if (!p || prefetching.has(name) || (p.when && !p.when())) return
     prefetching.add(name)
-    state.prefetching++
     let pages = 0
+    let measure: PrefetchMeasure | undefined
+    /** Notes that a page is in. What the handler says about it is for show: its mistake does not stop the walk. */
+    const report = (page: unknown, vars: unknown) => {
+      try {
+        measure = p.progress?.(page as never, vars as never, measure)
+      }
+      catch (error) {
+        measure = undefined
+        if (import.meta.dev) console.warn(`[nuxt-airplane] \`prefetch.progress\` of "${name}" threw:`, error)
+      }
+      state.prefetchProgress[name] = { pages: pages + 1, ...measure }
+    }
     try {
       let vars = variables
       let page = data
+      report(page, vars)
       while (state.online && pages < (p.maxPages ?? 1000)) {
         const next = p.next(page as never, vars as never)
         if (!next) break
@@ -464,6 +516,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
         page = await request(name, vars)
         await keep(name, vars, page)
         pages++
+        report(page, vars)
       }
     }
     catch (error) {
@@ -471,7 +524,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
     }
     finally {
       prefetching.delete(name)
-      state.prefetching--
+      settleWalk(name)
     }
   }
 

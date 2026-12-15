@@ -78,6 +78,7 @@ export default defineQueryHandler('GetProducts', {
       if (search || categoryId || inStockOnly || !data.products.pageInfo.hasNextPage) return null
       return { ...variables, first: PREFETCH_PAGE, after: data.products.pageInfo.endCursor }
     },
+    progress: (data, variables) => ({ done: decodeCursor(variables?.after) + data.products.edges.length, total: data.products.totalCount }),
     when: () => {
       try {
         return localStorage.getItem(OFFLINE_CATALOG_KEY) !== 'off'

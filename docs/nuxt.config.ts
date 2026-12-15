@@ -79,7 +79,7 @@ const llmsSections: Record<string, Record<string, string>> = {
     'Variables': 'Each set of variables is its own request and `updatedAt`, but all read the same tables, so a filter works offline. A filtered response cannot tell about deletions outside its scope, so keep one broad fetch.',
     'Local variables': 'Client-only filters declared with `local` on a query handler and passed with the query\'s own variables: they reach `read` alone, are never sent or part of the fetch record, and fetch nothing when they change. How they are typed, and the development warnings.',
     'Pagination': 'Relay-style connections and numbered pages: `store` puts each page\'s nodes in their table, `read` rebuilds the page with cursors derived from the row, and each page gets its own `useAirplaneQuery`. `hasNextPage` and `totalCount` reflect local data while offline.',
-    'Prefetching every page': 'The `prefetch` option, which fetches every following page in the background: `next` returns the next page\'s variables or `null`, `maxPages` caps a run, `when` gates it, and `useSync().prefetching` counts runs. Also how to keep a feature online-only by leaving its query without a handler.',
+    'Prefetching every page': 'The `prefetch` option, which fetches every following page in the background: `next` returns the next page\'s variables or `null`, `maxPages` caps a run, `when` gates it, and `useSync().prefetching` counts runs. Showing progress with `useSync().prefetchProgress` (`pages`, `done`, `total`) and the `progress` hook. Also how to keep a feature online-only by leaving its query without a handler.',
     'Mutations against tables': 'Mutation handlers write to the same `db`: `update`, `delete` and editing nested data on a row in `apply`, and every query whose `read` touches the row follows. Rollback works without a `revert` handler.',
     'Two layers': 'The model behind pending changes: the tables show the server\'s data with the queue applied, and a `base` table keeps the server\'s version of each changed row. What happens when a response arrives mid-queue, on rollback, on acceptance, and when your own code writes.',
     'Room': 'Eviction when storage fills: past 90 % of the allowance or on `QuotaExceededError`, the oldest quarter of the fetch records goes, rows and records together. What is never dropped, `useAirplane().evict()`, and `bulkPut` writing 500 rows at a time.',
@@ -93,7 +93,7 @@ const llmsSections: Record<string, Record<string, string>> = {
     'Rolling back': 'How `rollback(id)` undoes a queued mutation, which dependent mutations are dropped with it and which stay, and `dependents(id)` to say so first. A mutation that is being sent (`syncing`) cannot be rolled back.',
     'Retrying': '`retry(id)` for a `failed` mutation, and automatic retries after one second, two, four, up to five minutes, or as the `Retry-After` header says; `retryAt` holds the next attempt. Every mutation carries an `idempotencyKey`, sent in the request\'s `extensions` and usable as an `Idempotency-Key` header.',
     'Going offline on purpose': '`goOffline()` and `goOnline()`, with `online`, `networkOnline` and `forcedOffline`. The choice is kept in `localStorage` across reloads and in every tab. `startOffline: true`, calling `goOffline()` from a plugin at startup, and what `useSync()` reports before hydration.',
-    'Reference': 'A table of what `useSync()` returns, with types: `online`, `networkOnline`, `forcedOffline`, `syncing`, `synced`, `pending`, `failed`, `blocked`, `syncTotal`, `syncCount`, `lastError`, `retryAt`, `prefetching`, `sync()`, `rollback(id)`, `dependents(id)`, `retry(id)`, `goOffline()` and `goOnline()`.'
+    'Reference': 'A table of what `useSync()` returns, with types: `online`, `networkOnline`, `forcedOffline`, `syncing`, `synced`, `pending`, `failed`, `blocked`, `syncTotal`, `syncCount`, `lastError`, `retryAt`, `prefetching`, `prefetchProgress`, `sync()`, `rollback(id)`, `dependents(id)`, `retry(id)`, `goOffline()` and `goOnline()`.'
   },
   '/guide/type-generation': {
     'What is generated': 'The result and variables types emitted per operation by `typescript-operations` (`GetSitesQuery`, `GetSitesQueryVariables`), and the global `NuxtAirplaneQueries`, `NuxtAirplaneMutations` and `NuxtAirplaneSubscriptions` interfaces the composables key off.',
@@ -155,7 +155,7 @@ const llmsSections: Record<string, Record<string, string>> = {
     Example: 'A queued mutation called from a change handler, and a `queue: false` checkout that awaits the server\'s result.'
   },
   '/api/use-sync': {
-    Returns: 'The `UseSyncReturn` interface with every ref and function, `failed`, `blocked`, `retryAt` and `prefetching` included. What the refs hold during SSR and until the page has hydrated.',
+    Returns: 'The `UseSyncReturn` interface with every ref and function, `failed`, `blocked`, `retryAt`, `prefetching` and `prefetchProgress` included. What the refs hold during SSR and until the page has hydrated.',
     Example: 'A pending-changes list with retry and roll back buttons, a `dependents(id)` count, and a go offline / go online switch.'
   },
   '/api/define-mutation-handlers': {
@@ -163,7 +163,7 @@ const llmsSections: Record<string, Record<string, string>> = {
     Example: 'A `defineMutationHandlers` map with `describe`, `apply` and `refetch` for deleting and archiving a site.'
   },
   '/api/define-query-handlers': {
-    Types: 'The `QueryHandler` interface (`local`, `prefetch`, `store`, `read`), `QueryHandlerContext`, `QueryReadContext`, `ResultAccessor`, `StoredResult` (`get`, `set`, `update`, `delete`) and `QueryPrefetch` (`next`, `maxPages`, `when`), with notes on `local`, `read` and `store: \'result\'`.',
+    Types: 'The `QueryHandler` interface (`local`, `prefetch`, `store`, `read`), `QueryHandlerContext`, `QueryReadContext`, `ResultAccessor`, `StoredResult` (`get`, `set`, `update`, `delete`) and `QueryPrefetch` (`next`, `maxPages`, `when`, `progress`), with notes on `local`, `read` and `store: \'result\'`.',
     Example: 'A `defineQueryHandler` with `store` and `read`, one with `store: \'result\'`, and an index file that composes handlers with `defineQueryHandlers`.'
   },
   '/api/define-airplane-stores': {

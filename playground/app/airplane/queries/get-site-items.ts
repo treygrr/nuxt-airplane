@@ -28,5 +28,6 @@ export default defineQueryHandler('GetSiteItems', {
     next: (data, variables) => (!variables.search && data.siteItems.pageInfo.hasNextPage
       ? { ...variables, first: 200, after: data.siteItems.pageInfo.endCursor }
       : null),
+    progress: (data, variables) => ({ done: decodeCursor(variables.after) + data.siteItems.edges.length, total: data.siteItems.totalCount }),
   },
 })
