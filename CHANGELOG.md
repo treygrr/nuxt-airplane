@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.9.0 (2026-12-15)
+
+Progress for prefetches, and current dependencies. One change needs a look before upgrading.
+
+## Upgrading from 0.8.0
+
+- **Node 22.18 or later is required.** Node 20 is no longer supported. GraphQL Code Generator 7, which the module uses to generate types, needs it. (#130)
+
+## New
+
+### Prefetch progress (#132)
+
+`useSync().prefetchProgress` says how far along each background page walk is, by query name. A handler says what it counts with the new `progress` hook:
+
+```ts
+prefetch: {
+  next: …,
+  progress: (data, { skip, take }) => ({ done: skip + take, total: data.items.totalCount }),
+}
+
+const { prefetchProgress } = useSync()
+prefetchProgress.value.GetItemsPage // { pages: 3, done: 60, total: 800 }, absent when idle
+```
+
+- `pages` is always there, the first page included. `done` and `total` need the hook.
+- With cursors, where the variables do not say how far a page is, add to the third argument: what `progress` returned for the page before.
+- The entry goes when the walk ends, stops offline or fails.
+
+See [Showing progress](https://treygrr.github.io/nuxt-airplane/guide/stores-and-query-handlers#showing-progress).
+
+## Changed
+
+- **`useSync().prefetching` counts from the request for the first page on**, not from the second page. A "syncing" check no longer reads false while the first one loads. (#132)
+- **GraphQL Code Generator 7** generates the types. They came out the same for the playground. (#130)
+
+## Repository
+
+- The critical and high findings of `npm audit` are cleared. They were in development tooling, not in what the package installs. (#128, #131)
+
 ## 0.8.0 (2026-12-15)
 
 Subscriptions. Nothing in this release breaks an existing app.
