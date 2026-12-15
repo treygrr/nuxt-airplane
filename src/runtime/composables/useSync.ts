@@ -1,6 +1,6 @@
 import { computed, type ComputedRef, type Ref } from 'vue'
 import { useNuxtApp } from '#app'
-import type { MutationRow } from '../types'
+import type { MutationRow, PrefetchProgress, QueryName } from '../types'
 import { useAirplane } from './useAirplane'
 
 export interface UseSyncReturn {
@@ -30,6 +30,12 @@ export interface UseSyncReturn {
   retryAt: Ref<number | null>
   /** Paginated queries currently being fetched to the end for offline use. */
   prefetching: Ref<number>
+  /**
+   * How far along each of those is, by query name; a query that is not being
+   * fetched has no entry. `done` and `total` come from the handler's
+   * `prefetch.progress`.
+   */
+  prefetchProgress: ComputedRef<Partial<Record<QueryName, PrefetchProgress>>>
   /** Send the queue now. Does nothing while offline. */
   sync: () => Promise<void>
   /** Undo a queued mutation and remove it from the queue, with the ones that depend on it. Resolves with what it dropped. */
@@ -62,6 +68,7 @@ export function useSync(): UseSyncReturn {
       lastError: computed(() => null),
       retryAt: computed(() => null),
       prefetching: computed(() => 0),
+      prefetchProgress: computed(() => ({})),
       sync: off,
       rollback: async () => [],
       dependents: () => [],
@@ -91,6 +98,7 @@ export function useSync(): UseSyncReturn {
     lastError: live(() => state.lastError, null),
     retryAt: live(() => state.retryAt, null),
     prefetching: live(() => state.prefetching, 0),
+    prefetchProgress: live(() => state.prefetchProgress as Partial<Record<QueryName, PrefetchProgress>>, {}),
     sync: client.sync,
     rollback: client.rollback,
     dependents: client.dependents,

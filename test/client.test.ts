@@ -4,7 +4,7 @@
 import 'fake-indexeddb/auto'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 import { backoffDelay, createAirplaneClient, offlineKey, parseRetryAfter, queryKey, isTempId, mergeStores, newTempId, substituteTempIds, withDependents, type AirplaneClient, type AirplaneClientOptions } from '../src/runtime/client'
 import { describeChanges } from '../src/runtime/db'
 import { createEngine, type AirplaneEngineOptions } from '../src/runtime/engine'
@@ -2641,6 +2641,98 @@ describe('prefetch', () => {
     server.calls.length = 0
     await client2.fetchQuery('SearchItems', {})
     await until(() => client2.state.prefetching === 0 && server.calls.length === 2, 'one extra page')
+  })
+
+  describe('progress', () => {
+    const base = (queryHandlers as never as Record<string, { prefetch: object }>).SearchItems!
+    const withPrefetch = (extra: object) => ({ SearchItems: { ...base, prefetch: { ...base.prefetch, ...extra } } }) as unknown as QueryHandlers
+    const count = (data: Page, _: unknown, previous?: { done: number }) => ({ done: (previous?.done ?? 0) + data.searchItems.edges.length, total: 5 })
+    /** Every state the walk is seen in, and how many `prefetching` counted then. */
+    function record(client: AirplaneClient) {
+      const seen: unknown[] = []
+      watch(() => [client.state.prefetchProgress.SearchItems, client.state.prefetching] as const, ([p, n]) => seen.push(p ? { ...p, n } : n), { deep: true, flush: 'sync' })
+      return { seen }
+    }
+
+    it('counts the pages from the first request on, with what the handler makes of each, and is gone at the end', async () => {
+      const client = createClient(server, { stores, queryHandlers: withPrefetch({ progress: count }) })
+      const { seen } = record(client)
+      await client.fetchQuery('SearchItems', {})
+      await until(() => client.state.prefetching === 0, 'prefetch to finish')
+      expect(seen).toEqual([
+        { pages: 0, n: 1 },
+        { pages: 1, done: 2, total: 5, n: 1 },
+        { pages: 2, done: 4, total: 5, n: 1 },
+        { pages: 3, done: 5, total: 5, n: 1 },
+        0,
+      ])
+      expect(client.state.prefetchProgress).toEqual({})
+    })
+
+    it('counts pages without a `progress`, and goes on when one throws', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      for (const extra of [{}, { progress: () => {
+        throw new Error('oops')
+      } }]) {
+        const client = createClient(server, { stores, queryHandlers: withPrefetch(extra) })
+        const { seen } = record(client)
+        await client.fetchQuery('SearchItems', {})
+        await until(() => client.state.prefetching === 0, 'prefetch to finish')
+        expect(seen).toEqual([{ pages: 0, n: 1 }, { pages: 1, n: 1 }, { pages: 2, n: 1 }, { pages: 3, n: 1 }, 0])
+        expect(await client.db.table('items').count()).toBe(5)
+      }
+      warn.mockRestore()
+    })
+
+    it('shows nothing for a query that is not walked', async () => {
+      const gated = createClient(server, { stores, queryHandlers: withPrefetch({ when: () => false }) })
+      const { seen } = record(gated)
+      await gated.fetchQuery('SearchItems', {})
+      await gated.fetchQuery('GetSites', undefined)
+      expect(seen).toEqual([])
+    })
+
+    it('is gone when the first page or a later one fails, and when it stops offline', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const failing = (after: string | undefined) => (async (url: string, init: RequestInit) => {
+        const { variables } = JSON.parse(init.body as string) as { variables?: { after?: string } }
+        if (variables?.after === after) throw new TypeError('network down')
+        return (server.fetch as unknown as typeof fetch)(url, init)
+      }) as unknown as typeof fetch
+      const first = createClient(server, { stores, queryHandlers, request: { fetch: failing(undefined) } })
+      await expect(first.fetchQuery('SearchItems', {})).rejects.toThrow()
+      expect(first.state.prefetchProgress).toEqual({})
+
+      const later = createClient(server, { stores, queryHandlers, request: { fetch: failing('2') } })
+      const { seen } = record(later)
+      await later.fetchQuery('SearchItems', {})
+      await until(() => later.state.prefetching === 0, 'prefetch to stop')
+      expect(seen).toEqual([{ pages: 0, n: 1 }, { pages: 1, n: 1 }, 0])
+
+      const offline = createClient(server, { stores, queryHandlers: withPrefetch({ progress: count }) })
+      await offline.fetchQuery('SearchItems', {})
+      offline.goOffline()
+      await until(() => offline.state.prefetching === 0, 'prefetch to stop')
+      expect(await offline.db.table('items').count()).toBeLessThan(5)
+      warn.mockRestore()
+    })
+
+    it('stays while one first page is in and another is on its way', async () => {
+      let release!: () => void
+      const held = new Promise<void>(r => (release = r))
+      const slow = (async (url: string, init: RequestInit) => {
+        if ((JSON.parse(init.body as string) as { variables: { q?: string } }).variables.q === 'slow') await held
+        return (server.fetch as unknown as typeof fetch)(url, init)
+      }) as unknown as typeof fetch
+      const client = createClient(server, { stores, queryHandlers, request: { fetch: slow } })
+      const second = client.fetchQuery('SearchItems', { q: 'slow' })
+      await client.fetchQuery('SearchItems', {})
+      await until(async () => (await client.db.table('items').count()) === 5 && client.state.prefetchProgress.SearchItems?.pages === 0, 'the first walk to end')
+      expect(client.state.prefetching).toBe(1)
+      release()
+      await second
+      await until(() => client.state.prefetching === 0, 'the second walk to end')
+    })
   })
 })
 
