@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { app, connect, followTheme, live } from './bridge'
+import { view } from './nav'
 import ActivityView from './ActivityView.vue'
 import OperationsView from './OperationsView.vue'
 import QueueView from './QueueView.vue'
@@ -10,7 +11,6 @@ connect()
 followTheme()
 
 const views = { Operations: OperationsView, Activity: ActivityView, Queue: QueueView, Tables: TablesView }
-const view = ref<keyof typeof views>('Operations')
 const state = live(app => app.state())
 
 const standing = computed(() => {

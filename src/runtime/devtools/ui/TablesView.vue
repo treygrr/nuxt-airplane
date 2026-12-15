@@ -2,12 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import type { TableRow } from '../bridge'
 import { live } from './bridge'
+import { table as picked } from './nav'
 import { brief, json } from './format'
 
 const PAGE = 50
 
 const tables = live(app => app.tables())
-const picked = ref<string>()
 const offset = ref(0)
 const opened = ref<string>()
 const table = computed(() => tables.value?.find(t => t.name === picked.value) ?? tables.value?.find(t => !t.own) ?? tables.value?.[0])

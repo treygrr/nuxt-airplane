@@ -8,10 +8,11 @@ import { Dexie } from 'dexie'
 import { watch } from 'vue'
 import type { AirplaneClient } from '../client'
 import { BOOKKEEPING_TABLES, MODULE_STORES } from '../db'
-import { heldBack, queryKey } from '../helpers'
+import { heldBack, queryKey, readQueryTableMap } from '../helpers'
 import type { MutationRow, OperationDocument } from '../types'
 import type { Port } from '../worker'
 import { createActivity } from './activity'
+import { createFlow } from './flow'
 import { MUTATION_HOOKS, QUERY_HOOKS, messageOf, traceHandlers, type Collected, type HookRun } from './trace'
 
 /** The name on `window` the tab looks for. */
@@ -117,10 +118,16 @@ export function createDevtools({ documents, files = {}, worker }: { documents: R
     stored: async (name, variables) => (await client?.db.queries.get(queryKey(name, variables)))?.rows,
   })
 
+  const flow = createFlow({ documents, handlerOf })
+  function heard(run: HookRun) {
+    flow.heard(run)
+    activity.hook(run)
+  }
+
   // The hooks that ran in the worker. A message without `trace` is an answer to the page, and not for here.
   worker?.addEventListener('message', ({ data }) => {
     const { trace } = data as { trace?: HookRun }
-    if (trace) activity.hook(trace)
+    if (trace) heard(trace)
   })
 
   /** What the tab gets to see and do. */
@@ -179,6 +186,9 @@ export function createDevtools({ documents, files = {}, worker }: { documents: R
         local: handlerOf(name)?.local as Record<string, unknown> | undefined,
         reads: activity.reads[name],
       })).sort((a, b) => a.name.localeCompare(b.name)),
+
+      /** Which tables the hooks of an operation read and write. */
+      flow: async (name: string) => flow.flow(name, db.tables.map(t => t.name), await readQueryTableMap(db)),
 
       /** Runs an operation as the app would: a query through its handler, a mutation through the queue. */
       async run(name: string, variables: unknown): Promise<string> {
@@ -239,7 +249,7 @@ export function createDevtools({ documents, files = {}, worker }: { documents: R
     /** The handlers, with every hook that runs on the page reporting it. */
     trace(collected: Collected): Collected {
       handlers = collected
-      return traceHandlers(collected, activity.hook)
+      return traceHandlers(collected, heard)
     },
 
     attach(created: AirplaneClient) {

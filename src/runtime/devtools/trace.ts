@@ -3,6 +3,7 @@
 // (which posts it to the page) for the ones that write.
 
 import type { collect } from '../collect'
+import { watchTables, type TableUse } from './watch-tables'
 
 export type Collected = ReturnType<typeof collect>
 
@@ -15,6 +16,10 @@ export interface HookRun {
   at: number
   ms: number
   error?: string
+  /** The tables it touched. */
+  tables?: Record<string, TableUse>
+  /** It gave a placeholder its real id. */
+  resolved?: boolean
 }
 
 export const QUERY_HOOKS = ['store', 'read'] as const
@@ -31,7 +36,10 @@ function traced<T extends Record<string, object | undefined>>(handlers: T, hooks
       copy[hook] = function (this: unknown, ...args: unknown[]) {
         const at = Date.now()
         const started = performance.now()
-        const done = (error?: unknown) => report({ name, hook, at, ms: performance.now() - started, ...(error !== undefined && { error: messageOf(error) }) })
+        // `merge` gets variables only.
+        const watched = hook !== 'merge' && (args[0] as { db?: unknown } | undefined)?.db ? watchTables(args[0] as never) : undefined
+        if (watched) args = [watched.context, ...args.slice(1)]
+        const done = (error?: unknown) => report({ name, hook, at, ms: performance.now() - started, ...watched?.used, ...(error !== undefined && { error: messageOf(error) }) })
         let returned: unknown
         try {
           returned = fn.apply(this, args)
