@@ -25,6 +25,7 @@ Give it a GraphQL endpoint and your `.gql` files. It hands back an app that does
 - 🔴 **Live when there's signal.** `useAirplaneSubscription('OrderChanged')` writes each event into the same tables, so every screen follows. It reconnects and catches up by itself.
 - ↩️ **Undo before it lands.** Any change still in the queue can be rolled back, or retried if the server said no.
 - 📡 **You know where you stand.** `useSync()` says whether you're online, what's pending and what failed. It can even hold the app offline on purpose.
+- 🔍 **See inside while you build.** A tab in Nuxt DevTools shows every operation, what it did, the queue and the tables, and lets you run things. It's not in your production build.
 
 ```ts
 const { data } = useAirplaneQuery('GetSites')

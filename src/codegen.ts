@@ -555,6 +555,10 @@ declare module '#nuxt-airplane/handlers' {
 declare module '#nuxt-airplane/request' {
   export const requestFiles: unknown[]
 }
+declare module '#nuxt-airplane/devtools' {
+  export const createDevtools: unknown
+  export const files: Record<string, { file: string, label: string }> | undefined
+}
 declare module '#nuxt-airplane/worker' {
   export const createWorker: (() => Worker) | undefined
 }

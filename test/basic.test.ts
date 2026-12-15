@@ -1,6 +1,6 @@
 // The module inside a real Nuxt app: templates, generated types, the
 // handlers-directory rules and the auto-imported composables.
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
@@ -160,5 +160,18 @@ describe('module', async () => {
     expect(html).toContain('fixture-1')
     expect(html).toContain('automatic')
     expect(html).not.toContain('build-only-token')
+  })
+
+  it('leaves everything of the DevTools tab out of a build', async () => {
+    expect(await built('nuxt-airplane/devtools.mjs')).toContain('export const createDevtools = undefined')
+    expect(await built('nuxt-airplane-worker/entry.mjs')).not.toContain('devtools')
+    const { output } = useTestContext().nuxt!.options.nitro
+    const files = (await readdir(output!.dir!, { recursive: true, withFileTypes: true }))
+      .filter(f => f.isFile() && /\.m?js$/.test(f.name) && !f.parentPath.includes('node_modules'))
+    expect(files.length).toBeGreaterThan(5)
+    const source = (await Promise.all(files.map(f => readFile(join(f.parentPath, f.name), 'utf8')))).join('\n')
+    // The client is in there; the bridge, the recorder and the page are not.
+    expect(source).toContain('nuxt-airplane:offline:')
+    for (const trace of ['__NUXT_AIRPLANE__', '__nuxt-airplane__', 'taken off the queue', 'Run mutation']) expect(source).not.toContain(trace)
   })
 })

@@ -102,6 +102,9 @@ export function serveEngine(port: Port, engine: (init: Required<WorkerInit>) => 
 }
 
 /** Called by the generated worker entry with the default exports of the handler files. */
-export function startWorker(handlers: unknown[], port: Port = globalThis as unknown as Port) {
-  serveEngine(port, init => createEngine({ ...init, ...collect(handlers) }))
+export function startWorker(handlers: unknown[], port: Port = globalThis as unknown as Port, prepare?: (collected: ReturnType<typeof collect>, post: (message: unknown) => void) => ReturnType<typeof collect>) {
+  const collected = collect(handlers)
+  // In development the hooks say when they run, for the DevTools tab.
+  const used = prepare ? prepare(collected, message => port.postMessage(message)) : collected
+  serveEngine(port, init => createEngine({ ...init, ...used }))
 }
