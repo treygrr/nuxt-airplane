@@ -8,6 +8,7 @@
 // The lab page drives both through /api/lab, and the end-to-end tests too.
 
 import { GraphQLError } from 'graphql'
+import { publish } from './events'
 import { createSeed, DEFAULT_PRODUCTS, type Seed } from './seed'
 
 // ---------------------------------------------------------------------------
@@ -119,7 +120,9 @@ const LOG_MAX = 2000
 export const labStats = () => ({ ...stats, products: data.products.length, log: log.map(entry => JSON.stringify(entry)) })
 
 function record(entry: Omit<LogEntry, 'at'>) {
-  log.push({ at: Date.now(), ...entry })
+  const at = Date.now()
+  log.push({ at, ...entry })
+  publish('lab', () => ({ at, ...entry }))
   if (log.length > LOG_MAX) log = log.slice(-LOG_MAX)
 }
 

@@ -24,14 +24,14 @@ function stripComments(source: string) {
 
 /**
  * Whether a handler file declares a handler for an operation: as the first
- * argument of `defineMutationHandler` / `defineQueryHandler`, or as a key of
+ * argument of `defineMutationHandler` and the like, or as a key of
  * the object given to the plural helpers. A name that is only referred to,
  * as in `refetch: ['GetSites']`, does not count.
  */
 export function declaresHandler(source: string, name: string) {
   const code = stripComments(source)
   const word = name.replace(/\$/g, '\\$&')
-  return new RegExp(`define(?:Mutation|Query)Handler\\s*(?:<[^()]*>\\s*)?\\(\\s*['"\`]${word}['"\`]`).test(code)
+  return new RegExp(`define(?:Mutation|Query|Subscription)Handler\\s*(?:<[^()]*>\\s*)?\\(\\s*['"\`]${word}['"\`]`).test(code)
     || new RegExp(`(?<![\\w$.])(?:${word}|['"\`]${word}['"\`]|\\[\\s*['"\`]${word}['"\`]\\s*\\])\\s*:`).test(code)
 }
 
@@ -42,8 +42,8 @@ function documentComment(source: string) {
 
 const HEADER = '// Scaffolded by nuxt-airplane (`handlers.generate`). The file is yours: fill it in, change it, it is never overwritten.'
 
-/** The contents of a scaffolded handler file for one operation, or nothing for a subscription. */
-export function scaffoldHandler(op: Pick<OperationDocument, 'name' | 'kind' | 'source'>): string | undefined {
+/** The contents of a scaffolded handler file for one operation. */
+export function scaffoldHandler(op: Pick<OperationDocument, 'name' | 'kind' | 'source'>): string {
   const head = [HEADER, '//', documentComment(op.source), ''].join('\n')
   if (op.kind === 'mutation') {
     return `${head}
@@ -62,8 +62,22 @@ export default defineMutationHandler('${op.name}', {
 })
 `
   }
-  if (op.kind === 'query') {
+  if (op.kind === 'subscription') {
     return `${head}
+export default defineSubscriptionHandler('${op.name}', {
+  // Writes one event into the tables; every query that reads them follows.
+  // Every tab stores it, so write what it says rather than add to what is there.
+  // Receives { db, result, variables } and the event.
+  store() {
+
+  },
+
+  // \`useAirplaneSubscription('${op.name}')\` returns the last event. To have it
+  // return something read from the tables instead, add a \`read\`, as in a query handler.
+})
+`
+  }
+  return `${head}
 export default defineQueryHandler('${op.name}', {
   // For a result with no \`id\`, \`store: 'result'\` keeps it whole and needs no \`read\`.
   // Writes a response into the tables.
@@ -79,7 +93,6 @@ export default defineQueryHandler('${op.name}', {
   },
 })
 `
-  }
 }
 
 export interface GenerateHandlersResult {
@@ -90,9 +103,9 @@ export interface GenerateHandlersResult {
 }
 
 /**
- * Writes a scaffolded handler file for every query and mutation that no file
- * in `dir` declares a handler for: `mutations/<name>.ts` or
- * `queries/<name>.ts`. A file that exists is left alone, whatever is in it.
+ * Writes a scaffolded handler file for every operation that no file in `dir`
+ * declares a handler for: `mutations/<name>.ts`, `queries/<name>.ts` or
+ * `subscriptions/<name>.ts`. A file that exists is left alone, whatever is in it.
  */
 export async function generateHandlerFiles(dir: string, operations: Pick<OperationDocument, 'name' | 'kind' | 'source'>[]): Promise<GenerateHandlersResult> {
   const files = await glob(['**/*.{ts,js,mts,mjs}'], { cwd: dir, absolute: true })
@@ -100,8 +113,8 @@ export async function generateHandlerFiles(dir: string, operations: Pick<Operati
   const result: GenerateHandlersResult = { written: [], behindIndex: [] }
   for (const op of operations) {
     const contents = scaffoldHandler(op)
-    if (!contents || sources.some(source => declaresHandler(source, op.name))) continue
-    const folder = join(dir, op.kind === 'mutation' ? 'mutations' : 'queries')
+    if (sources.some(source => declaresHandler(source, op.name))) continue
+    const folder = join(dir, { mutation: 'mutations', query: 'queries', subscription: 'subscriptions' }[op.kind])
     const file = join(folder, `${kebabCase(op.name)}.ts`)
     // Taken by something else: not ours to replace.
     if (files.some(existing => dirname(existing) === folder && basename(existing).replace(/\.[^.]+$/, '') === kebabCase(op.name))) continue

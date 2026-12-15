@@ -2,21 +2,22 @@
 import { mdiPackageVariantClosed } from '@mdi/js'
 
 // Order history, newest first. An order's status moves on by itself on the
-// server, so the list asks again every so often while it is open.
+// server, which says so as it happens: the list follows the orders while it
+// is open.
 useHead({ title: 'Orders · Toolshed' })
-const { orders, loading, refresh } = useOrders()
+const { orders, loading } = useOrders()
+const { connected } = useOrderUpdates()
 const pending = usePendingRows('Order')
-
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(refresh, 15_000)))
-onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
   <div>
-    <h1 class="text-headline-medium font-weight-bold mb-6">
-      Your orders
-    </h1>
+    <div class="d-flex align-center ga-3 mb-6">
+      <h1 class="text-headline-medium font-weight-bold">
+        Your orders
+      </h1>
+      <LiveChip :connected="connected" />
+    </div>
     <v-skeleton-loader
       v-if="loading && !orders.length"
       type="card@3"

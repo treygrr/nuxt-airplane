@@ -9,6 +9,9 @@ const { data, loading } = useSite(siteId)
 const site = computed(() => data.value?.site)
 useHead({ title: () => `${site.value?.name ?? 'Site'} · Toolshed` })
 
+// What others do here shows up as they do it.
+const { connected } = useAirplaneSubscription('SiteItemChanged', () => ({ siteId: siteId.value }))
+
 const { lines } = useSiteCartLines(siteId)
 const cartUnits = computed(() => lines.value.reduce((sum, line) => sum + line.quantity, 0))
 const { fillToMax } = useInventory()
@@ -43,6 +46,7 @@ const editing = ref(false)
           >
             Archived
           </v-chip>
+          <LiveChip :connected="connected" />
         </h1>
         <div class="text-body-medium text-medium-emphasis">
           {{ site.itemCount.toLocaleString() }} items · {{ site.unitCount.toLocaleString() }} units.

@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto'
 import { ApolloServer, HeaderMap } from '@apollo/server'
 import { Kind, parse, type OperationDefinitionNode } from 'graphql'
 import type { H3Event } from 'h3'
-import { resolvers } from '../graphql/resolvers'
 import { chaos, sleep, stats, type RequestContext } from '../utils/lab'
+import { executableSchema } from '../utils/schema'
 
 interface Body {
   query?: string
@@ -20,12 +20,9 @@ interface Body {
 }
 type Kind_ = 'query' | 'mutation'
 
-// The SDL is a server asset (see `nitro.serverAssets` in nuxt.config.ts), so
-// the same file feeds Apollo here and the module's type generation.
 let apollo: Promise<ApolloServer<RequestContext>> | undefined
 async function start() {
-  const raw = await useStorage('assets:graphql').getItemRaw('schema.graphql')
-  const server = new ApolloServer<RequestContext>({ typeDefs: Buffer.from(raw as Uint8Array).toString('utf8'), resolvers })
+  const server = new ApolloServer<RequestContext>({ schema: await executableSchema() })
   await server.start()
   return server
 }

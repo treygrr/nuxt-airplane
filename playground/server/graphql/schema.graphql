@@ -402,3 +402,31 @@ type Mutation {
   "Asks to be told when a variant is back. Changes nothing the client keeps."
   notifyBackInStock(variantId: ID!): Boolean!
 }
+
+"""
+One thing that changed at a site: what it holds of an item now, or that it no longer holds it.
+"""
+type SiteItemChange {
+  "The site, with its totals as they are now."
+  site: Site!
+  "The item as it is now, unless it was removed."
+  item: SiteItem
+  "The id of the item that was removed."
+  removedId: ID
+}
+
+"A mutation as the server dealt with it, for the lab page."
+type LabActivity {
+  at: DateTime!
+  op: String!
+  entity: String
+  outcome: String!
+  error: String
+}
+
+type Subscription {
+  "An order as it is now, whenever one is placed, cancelled or moves on."
+  orderChanged: Order!
+  siteItemChanged(siteId: ID!): SiteItemChange!
+  labActivity: LabActivity!
+}

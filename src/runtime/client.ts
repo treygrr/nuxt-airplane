@@ -10,6 +10,8 @@ import { isQuotaError } from './db'
 import { cacheKeyOf, createEngine, openDatabase, type AirplaneEngineOptions } from './engine'
 import { UnresolvedTempIdError, heldBack, queryKey, queryRead, queuedRows, readQueryTableMap, readTempIdMap, requeueStuckRows, resultAccessor, sameRow, splitVariables, substituteTempIds, uuid, withDependents } from './helpers'
 import { createRequester } from './request'
+import { createSubscriber } from './subscribe'
+import { createSubscriptions } from './subscriptions'
 import {
   GraphQLRequestError,
   type AirplaneEngine,
@@ -20,6 +22,7 @@ import {
   type Locals,
   type QueryHandler,
   type QueryName,
+  type SubscriptionHandler,
 } from './types'
 
 export interface AirplaneClientOptions extends AirplaneRuntimeConfig, AirplaneEngineOptions {
@@ -84,7 +87,7 @@ export type AirplaneClient = ReturnType<typeof createAirplaneClient>
 export function createAirplaneClient(options: AirplaneClientOptions) {
   const entities = options.entities ?? {}
   const { db, opened } = openDatabase(options)
-  const { documents, mutationHandlers, queryHandlers } = options
+  const { documents, mutationHandlers, queryHandlers, subscriptionHandlers = {} } = options
 
   /** Everything that writes to the tables: here, or in the worker. */
   const engine = createEngine(options, { db, opened })
@@ -282,8 +285,13 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
   // unless its handler says `store: 'result'`: the stored result is its read.
   // --------------------------------------------------------------------------
 
+  function subscriptionHandler(name: string): SubscriptionHandler | undefined {
+    return (subscriptionHandlers as Record<string, SubscriptionHandler | undefined>)[name]
+  }
+
+  /** A query's handler, or a subscription's: it is read, and split into sent and local variables, the same way. */
   function queryHandler(name: string): QueryHandler | undefined {
-    return (queryHandlers as Record<string, QueryHandler | undefined>)[name]
+    return (queryHandlers as Record<string, QueryHandler | undefined>)[name] ?? subscriptionHandler(name) as QueryHandler | undefined
   }
 
   /** Whether a query can be served from the tables: it has a `read` handler, or keeps its result whole. */
@@ -295,9 +303,9 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
   const result = resultAccessor(db)
 
   if (import.meta.dev) {
-    const idle = Object.entries(queryHandlers).filter(([, h]) => h?.local && Object.keys(h.local).length && !h.read).map(([name]) => `"${name}"`)
+    const idle = Object.entries({ ...queryHandlers, ...subscriptionHandlers } as Record<string, QueryHandler>).filter(([, h]) => h?.local && Object.keys(h.local).length && !h.read).map(([name]) => `"${name}"`)
     if (idle.length) console.warn(`[nuxt-airplane] ${idle.join(', ')} declare local variables but no \`read\`: only \`read\` gets them, so they do nothing.`)
-    for (const [name, h] of [...Object.entries(queryHandlers), ...Object.entries(mutationHandlers)]) {
+    for (const [name, h] of [...Object.entries(queryHandlers), ...Object.entries(mutationHandlers), ...Object.entries(subscriptionHandlers)]) {
       const clash = Object.keys(h?.local ?? {}).filter(key => documents[name]?.variables?.includes(key))
       if (clash.length) console.error(`[nuxt-airplane] The handler of "${name}" declares ${clash.map(k => `"${k}"`).join(', ')} as local, but the operation declares ${clash.length > 1 ? 'them' : 'it'} too. ${clash.length > 1 ? 'They are' : 'It is'} sent, and never local.`)
     }
@@ -343,6 +351,9 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
   // Room
   // --------------------------------------------------------------------------
 
+  /** The records of what is on the page, queries and subscriptions: never dropped to make room. */
+  const inUse = () => [...active.keys(), ...subscriptions.keys()]
+
   /**
    * Runs a write. If the browser refuses it for lack of room, the oldest
    * cached rows go and the write is tried once more.
@@ -352,7 +363,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
       return await fn()
     }
     catch (error) {
-      if (!isQuotaError(error) || !await write.evict([...active.keys()])) throw error
+      if (!isQuotaError(error) || !await write.evict(inUse())) throw error
       return fn()
     }
   }
@@ -365,7 +376,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
     if (!storage?.estimate || Date.now() - storageChecked < STORAGE_CHECK_EVERY) return
     storageChecked = Date.now()
     const { usage, quota } = await storage.estimate()
-    if (usage && quota && usage / quota > STORAGE_HIGH_WATER) await write.evict([...active.keys()])
+    if (usage && quota && usage / quota > STORAGE_HIGH_WATER) await write.evict(inUse())
   }
 
   /** Stores a response through the engine, making room if it has to. */
@@ -476,7 +487,8 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
     const snapshot = shallowRef<QuerySnapshot>({ data: null, updatedAt: null, cached: false })
     const read = queryRead(name, queryHandler(name))
     if (!read) {
-      if (import.meta.dev && !unreadable.has(name)) {
+      // A subscription without one shows its last event.
+      if (import.meta.dev && documents[name]?.kind === 'query' && !unreadable.has(name)) {
         unreadable.add(name)
         console.warn(`[nuxt-airplane] "${name}" has no query handler with \`read\` or \`store: 'result'\`: useAirplaneQuery serves it from the network only, with nothing to show offline. For a query that is only ever online, use useOnlineQuery.`)
       }
@@ -520,6 +532,32 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
       ...[...activeOnline.entries()].filter(([key]) => named(key)),
     ].flatMap(([, refreshes]) => [...refreshes].map(refresh => refresh())))
   }
+
+  // --------------------------------------------------------------------------
+  // Subscriptions
+  // --------------------------------------------------------------------------
+
+  const subscriptions = createSubscriptions({
+    subscribe: createSubscriber(options),
+    state,
+    async store(name, variables, data) {
+      await ready
+      await keep(name, variables, data)
+    },
+    async catchUp(name) {
+      const h = subscriptionHandler(name)
+      // A fetch that left before the connection was back may not have seen what was missed.
+      accepted++
+      if (h?.refetch) return refetchActive(h.refetch)
+      // Nothing but itself follows what it keeps whole, or does not keep.
+      if (typeof h?.store !== 'function') return
+      const tables = (await readQueryTables())[name]
+      // No event yet to show which tables it fills: any query may be behind.
+      return tables ? refetchActive([], new Set(tables)) : refetchActive()
+    },
+    retryLater: options.request.retryLater ?? retryLaterByDefault,
+    backoff: backoffDelay,
+  })
 
   // --------------------------------------------------------------------------
   // Mutations / outbox
@@ -859,6 +897,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
     prefetch,
     watchQuery,
     readable,
+    subscriptions,
     refetchActive,
     enqueue,
     execute,
@@ -873,7 +912,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
     ready,
     clear: () => write.clear(),
     clearCache: () => write.clearCache(),
-    evict: () => write.evict([...active.keys()]),
+    evict: () => write.evict(inUse()),
     engine,
   }
 }

@@ -160,3 +160,16 @@ mutation FillSiteCartToMax($siteId: ID!) {
     ...SiteCartLineFields
   }
 }
+
+# An item at a site was added, changed or removed, by anyone.
+subscription SiteItemChanged($siteId: ID!) {
+  siteItemChanged(siteId: $siteId) {
+    site {
+      ...SiteFields
+    }
+    item {
+      ...SiteItemFields
+    }
+    removedId
+  }
+}

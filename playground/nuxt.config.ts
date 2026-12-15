@@ -9,8 +9,10 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   compatibilityDate: 'latest',
   nitro: {
-    // Lets server/api/graphql.ts read the SDL at runtime.
+    // Lets server/utils/schema.ts read the SDL at runtime.
     serverAssets: [{ baseName: 'graphql', dir: './graphql' }],
+    // For server/api/subscriptions.ts.
+    experimental: { websocket: true },
   },
   vite: {
     // The devtools client is only discovered once the page loads; pre-bundling
@@ -26,6 +28,10 @@ export default defineNuxtConfig({
     // Operations go out as a SHA-256 hash; Apollo Server supports this
     // (automatic persisted queries) out of the box and asks for the text once.
     persistedQueries: 'automatic',
+    // One socket per tab, whatever it follows. As Server-Sent Events (the
+    // default, on `endpoint`) each would hold a connection of its own, and
+    // over HTTP/1.1 a browser allows six to a host, all its tabs together.
+    subscriptions: { endpoint: '/api/subscriptions', protocol: 'ws' },
     // Dates come over the wire as ISO strings.
     codegen: { scalars: { DateTime: 'string' } },
   },

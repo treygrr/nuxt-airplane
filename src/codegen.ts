@@ -539,7 +539,8 @@ function operationMap(ops: OperationDocument[], kind: OperationDocument['kind'],
 
 /**
  * Builds the `.d.ts` that types every operation and augments the global
- * `NuxtAirplaneQueries` / `NuxtAirplaneMutations` maps the composables key off.
+ * `NuxtAirplaneQueries`, `NuxtAirplaneMutations` and
+ * `NuxtAirplaneSubscriptions` maps the composables key off.
  */
 const virtualModules = `
 declare module '#nuxt-airplane/documents' {
@@ -591,6 +592,7 @@ export async function generateTypes(
       'declare global {',
       '  interface NuxtAirplaneQueries { [name: string]: { result: any, variables: any } }',
       '  interface NuxtAirplaneMutations { [name: string]: { result: any, variables: any } }',
+      '  interface NuxtAirplaneSubscriptions { [name: string]: { result: any, variables: any } }',
       '}',
       virtualModules,
     ].join('\n')
@@ -637,6 +639,9 @@ export async function generateTypes(
     '  }',
     '  interface NuxtAirplaneMutations {',
     operationMap(ops, 'mutation', 'Mutation'),
+    '  }',
+    '  interface NuxtAirplaneSubscriptions {',
+    operationMap(ops, 'subscription', 'Subscription'),
     '  }',
     '  interface NuxtAirplaneStores {',
     storesMap,

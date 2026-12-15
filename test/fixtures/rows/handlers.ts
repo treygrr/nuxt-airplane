@@ -1,7 +1,7 @@
 // Handlers as an app writes them, with no cast: every line has to compile
 // against the types generated from `ops.gql`. Type-checked by codegen.test.
 import { hasFields } from '../../../src/runtime/hasFields'
-import type { AirplaneDexie, MutationResult, QueryResult } from '../../../src/runtime/types'
+import type { AirplaneDexie, MutationResult, QueryResult, SubscriptionHandler } from '../../../src/runtime/types'
 
 declare const db: AirplaneDexie
 declare const sites: QueryResult<'GetSites'>
@@ -76,3 +76,16 @@ export async function unchecked(): Promise<QueryResult<'GetSites'>> {
   // @ts-expect-error `archived` may be missing
   return { sites: (await db.Site.toArray()).filter(s => hasFields(s, 'owner')) }
 }
+
+// A subscription's event goes into the tables as a response does, and comes back out.
+export const siteChanged: SubscriptionHandler<'SiteChanged', { archived: boolean }> = {
+  local: { archived: false },
+  store: ({ db }, data) => db.Site.put(data.siteChanged),
+  read: async ({ db, variables, local }) => {
+    const row = await db.Site.get(variables.id)
+    return hasFields(row, 'archived', 'owner') && row.archived === local.archived ? { siteChanged: row } : null
+  },
+  refetch: ['GetSites'],
+}
+// @ts-expect-error `id` is the subscription's own variable
+export const clash: SubscriptionHandler<'SiteChanged', { id: string }> = { local: { id: '' } }

@@ -46,6 +46,18 @@ describe('module', async () => {
     expect(await $fetch<string>('/')).toContain('synced:true')
   })
 
+  it('auto-imports the subscription composable and its handler helpers, and renders a page that uses it', async () => {
+    const imports = await built('imports.d.ts')
+    for (const name of ['useAirplaneSubscription', 'defineSubscriptionHandler', 'defineSubscriptionHandlers']) {
+      expect(imports).toMatch(new RegExp(`[{,]\\s*${name}\\s*[,}][^\\n]*runtime/composables/${name}`))
+    }
+    // On the server there is nothing to follow: not connected, and loading as it will be at first in the browser.
+    const html = await $fetch<string>('/')
+    expect(html).toContain('events:false/true')
+    expect(await built('nuxt-airplane-worker/entry.mjs')).toContain('airplane/subscriptions/site-changed.ts')
+    expect(await built('types/nuxt-airplane.d.ts')).toContain('"SiteChanged": { result: SiteChangedSubscription')
+  })
+
   it('auto-imports isTempId, free of IndexedDB, so it runs during SSR', async () => {
     const imports = await built('imports.d.ts')
     expect(imports).toMatch(/[{,]\s*isTempId\s*[,}][^\n]*runtime\/composables\/isTempId/)

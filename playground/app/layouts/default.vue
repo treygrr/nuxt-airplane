@@ -11,6 +11,7 @@ const drawer = ref(false)
     <AppNavDrawer v-model="drawer" />
     <QueueDrawer />
     <FailureSnackbar />
+    <OrderUpdates />
     <v-main>
       <v-container
         class="py-6 py-md-8"

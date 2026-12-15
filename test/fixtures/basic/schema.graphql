@@ -11,3 +11,7 @@ type Query {
 type Mutation {
   archiveSite(id: ID!): Site!
 }
+
+type Subscription {
+  siteChanged: Site!
+}

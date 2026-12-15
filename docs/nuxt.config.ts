@@ -18,8 +18,8 @@ const llmsSections: Record<string, Record<string, string>> = {
     'Scaffold the handlers': 'How `handlers.generate: true` writes a handler file with empty hooks for each operation that has none, where the files go, and that existing files are never overwritten. Also the Toolshed playground and its `/dev` lab page.'
   },
   '/getting-started/configuration': {
-    'Options': 'Every option under the `airplane` key, with its default: `endpoint`, `headers`, `startOffline`, `persistedQueries` (`\'automatic\'` or `\'manifest\'`), `documents`, `schema.source`, `schema.headers`, `handlers.dir`, `handlers.worker` (which hooks run in the web worker), `handlers.generate` (scaffolding), `database.name`, `database.cacheKey`, `database.schemaFile`, `codegen` and `imports`.',
-    'Runtime config': 'Which options are exposed as `runtimeConfig.public.airplane`, and the environment variables that override them at runtime: `NUXT_PUBLIC_AIRPLANE_ENDPOINT`, `NUXT_PUBLIC_AIRPLANE_CACHE_KEY`, `NUXT_PUBLIC_AIRPLANE_PERSISTED_QUERIES` and `NUXT_PUBLIC_AIRPLANE_START_OFFLINE`.'
+    'Options': 'Every option under the `airplane` key, with its default: `endpoint`, `headers`, `startOffline`, `persistedQueries` (`\'automatic\'` or `\'manifest\'`), `documents`, `schema.source`, `schema.headers`, `handlers.dir`, `handlers.worker` (which hooks run in the web worker), `handlers.generate` (scaffolding), `database.name`, `database.cacheKey`, `database.schemaFile`, `subscriptions` (`endpoint` and `protocol`), `codegen` and `imports`.',
+    'Runtime config': 'Which options are exposed as `runtimeConfig.public.airplane`, and the environment variables that override them at runtime: `NUXT_PUBLIC_AIRPLANE_ENDPOINT`, `NUXT_PUBLIC_AIRPLANE_CACHE_KEY`, `NUXT_PUBLIC_AIRPLANE_PERSISTED_QUERIES`, `NUXT_PUBLIC_AIRPLANE_SUBSCRIPTIONS_ENDPOINT`, `NUXT_PUBLIC_AIRPLANE_SUBSCRIPTIONS_PROTOCOL` and `NUXT_PUBLIC_AIRPLANE_START_OFFLINE`.'
   },
   '/getting-started/ai': {
     'What is published': 'The plain-text addresses: `/llms.txt` (an index of the pages), `/llms-full.txt` (every page in one file) and `/raw/<page>.md` (one page as Markdown).',
@@ -42,6 +42,15 @@ const llmsSections: Record<string, Record<string, string>> = {
     'Options': 'The `enabled`, `refetchOnReconnect` and `server` options with their defaults.',
     'Return value': 'The returned fields: `data`, `error`, `fetching`, `updatedAt` and `refresh`, and when `data` is kept.',
     'What it never does': 'Its limits: it never stores the answer or writes a fetch record, shows nothing offline it has not already shown, and never holds a page past its timeout or fails it.'
+  },
+  '/guide/subscriptions': {
+    'Pick a transport': 'Server-Sent Events (`\'sse\'`, the default) or WebSocket (`\'ws\'`, the `graphql-transport-ws` protocol), which servers speak which, setting it with the `subscriptions` option, and the limit of six connections per host that SSE runs into over HTTP/1.1.',
+    'Handlers': '`defineSubscriptionHandler` with `store`, `read`, `local` and `refetch`, all optional. Every open tab stores each event, so write values rather than increments. Changes still in the queue stay on top of what an event brings.',
+    'Without a handler': 'Nothing is stored and `data` is the last event. `onData` is called for each event in order, for a toast or a list of what came by.',
+    'Offline and reconnecting': 'The connection closes offline and opens again online; a broken one is retried with a growing wait. Events sent meanwhile are lost, so the mounted queries that fill the same tables are fetched anew, or those named in `refetch`.',
+    'When it ends': 'What sets `ended`: the server completed it, refused it with GraphQL errors, or does not speak the protocol. An expired session or a busy server is retried instead, by the `retryLater` rule. `restart()` opens it again.',
+    'Sharing': 'Components asking for the same subscription and variables share one, per tab. `enabled` holds it back. Nothing is subscribed to during server-side rendering.',
+    'Return value': 'The returned fields: `data`, `loading`, `connected`, `ended`, `error`, `updatedAt` and `restart`.'
   },
   '/guide/mutations': {
     'What `mutate` does': 'The steps of a `mutate` call: an outbox row is added, the `apply` handler runs, it resolves with the outbox row, and the sync loop is kicked. It resolves when the change is visible locally, not when the server has accepted it.',
@@ -87,9 +96,9 @@ const llmsSections: Record<string, Record<string, string>> = {
     'Reference': 'A table of what `useSync()` returns, with types: `online`, `networkOnline`, `forcedOffline`, `syncing`, `synced`, `pending`, `failed`, `blocked`, `syncTotal`, `syncCount`, `lastError`, `retryAt`, `prefetching`, `sync()`, `rollback(id)`, `dependents(id)`, `retry(id)`, `goOffline()` and `goOnline()`.'
   },
   '/guide/type-generation': {
-    'What is generated': 'The result and variables types emitted per operation by `typescript-operations` (`GetSitesQuery`, `GetSitesQueryVariables`), and the global `NuxtAirplaneQueries` and `NuxtAirplaneMutations` interfaces the composables key off.',
+    'What is generated': 'The result and variables types emitted per operation by `typescript-operations` (`GetSitesQuery`, `GetSitesQueryVariables`), and the global `NuxtAirplaneQueries`, `NuxtAirplaneMutations` and `NuxtAirplaneSubscriptions` interfaces the composables key off.',
     'Row types': 'The row type per table (`SiteRow`), its write type (`SiteRowWrite`), and the global `NuxtAirplaneStores` and `NuxtAirplaneWrites` interfaces. Rows are built from the selections, not the schema type; how `__typename` is typed on them.',
-    'Using the types yourself': 'Reaching generated types through the global maps, and the auto-imported helper types: `QueryName`, `QueryResult<N>`, `QueryVariables<N>`, `MutationName`, `MutationResult<N>`, `MutationVariables<N>`, `MutationRow` and `AirplaneDexie`. Every other type is exported from `#nuxt-airplane`.',
+    'Using the types yourself': 'Reaching generated types through the global maps, and the auto-imported helper types: `QueryName`, `QueryResult<N>`, `QueryVariables<N>`, `MutationName`, `MutationResult<N>`, `MutationVariables<N>`, `SubscriptionName`, `SubscriptionResult<N>`, `SubscriptionVariables<N>`, `MutationRow` and `AirplaneDexie`. Every other type is exported from `#nuxt-airplane`.',
     'Where the schema comes from': 'The order schema sources are tried: an SDL file, a URL, introspection of the endpoint, then the cached copy. With none, the composables are generated untyped (`any`) with a warning.',
     'Customising codegen': 'Passing plugin options through `codegen`, such as `scalars` for `ID` and `DateTime`. With `nonOptionalTypename: true` the module adds `__typename` to every selection set it sends, and every row carries it, required.',
     'Fragments': 'Fragments can be defined in any document file; each operation is sent with exactly the fragments it spreads, resolved recursively.',
@@ -98,6 +107,7 @@ const llmsSections: Record<string, Record<string, string>> = {
   '/guide/auth-and-headers': {
     'Example: a protected API, end to end': 'A whole setup for a bearer-token API: `schema.headers` for introspection, `headers` and `onResponse` in `defineAirplaneRequest`, setting the cookie at sign-in and retrying `failed` mutations, what happens to queued work when the session expires, and `credentials: \'include\'` for cookie sessions with the CORS headers they need.',
     'Dynamic headers': '`headers` as a function run for every request inside the Nuxt app context, so `useCookie` works and a mutation queued offline goes out with the token valid at send time. It receives `document`, `kind` and `variables`.',
+    'Subscriptions over WebSocket': 'A browser cannot set headers on a WebSocket, so `headers` are sent as the `connection_init` payload; `connectionParams` sends something else. A connection keeps the identity it was opened with until `restart()`.',
     'On the server': 'How `defineAirplaneRequest` applies when online queries render on the server: a relative endpoint gets the visitor\'s cookies, an absolute one does not (`useRequestHeaders([\'cookie\'])`), `credentials` has no effect, and only files that `export default defineAirplaneRequest(…)` are loaded. A secret belongs behind a server route of your own.',
     'Cookie auth': 'Setting `credentials: \'include\'` for cookie sessions on another origin.',
     'Reacting to responses': '`onResponse` gets the raw `Response` of every query and queued mutation before it is parsed: sign the user out on `401`, hold the client offline on `503` with `goOffline()`, or log request ids.',
@@ -122,13 +132,22 @@ const llmsSections: Record<string, Record<string, string>> = {
     Example: 'A `GetSite` query whose variables are a getter over a ref.'
   },
   '/api/define-airplane-request': {
-    Types: 'The `AirplaneRequestOptions` interface (`headers`, `credentials`, `fetch`, `timeout`, `onResponse`, `retryLater`, `concurrency`) and `AirplaneRequestContext` (`document`, `kind`, `variables`, `idempotencyKey`).',
+    Types: 'The `AirplaneRequestOptions` interface (`headers`, `credentials`, `fetch`, `timeout`, `onResponse`, `retryLater`, `concurrency`, `connectionParams`) and `AirplaneRequestContext` (`document`, `kind`, `variables`, `idempotencyKey`).',
     Example: 'A request file with an async `headers` returning a bearer token, `credentials: \'include\'`, and an `onResponse` that redirects to the login page on 401.'
   },
   '/api/use-online-query': {
     Parameters: '`name`, `variables` (compared by value), `options.enabled`, `options.refetchOnReconnect` and `options.server`, with their defaults.',
     Returns: 'The `UseOnlineQueryReturn` interface (`data`, `error`, `fetching`, `updatedAt`, `refresh`). `error` is an `OfflineError`, importable from `#nuxt-airplane`, when the app was offline and nothing was sent.',
     Example: 'A search-suggestions query held back with `enabled` until two characters are typed.'
+  },
+  '/api/use-airplane-subscription': {
+    Parameters: '`name`, `variables` (the subscription\'s and any local variables its handler declares), `options.enabled` and `options.onData`.',
+    Returns: 'The `UseAirplaneSubscriptionReturn` interface: `data`, `loading`, `connected`, `ended`, `error`, `updatedAt` and `restart`.',
+    Example: 'A subscription whose variable comes from the route, with a button that restarts it after it ended.'
+  },
+  '/api/define-subscription-handlers': {
+    Types: 'The `SubscriptionHandler` interface: `local`, `store` (a function or `\'result\'`), `read` and `refetch`.',
+    Example: 'A `defineSubscriptionHandler` that puts each event in a table and names the query to refetch after a gap.'
   },
   '/api/use-mutation': {
     Parameters: '`name` and `options.queue`: `false` sends the mutation directly instead of queuing it.',
@@ -251,7 +270,7 @@ export default defineNuxtConfig({
       },
       {
         title: 'Guide',
-        description: 'How to use it: queries, mutations and their handlers, the tables, the sync queue, generated types, auth and security.',
+        description: 'How to use it: queries, subscriptions, mutations and their handlers, the tables, the sync queue, generated types, auth and security.',
         contentCollection: 'docs',
         contentFilters: [
           { field: 'path', operator: 'LIKE', value: '/guide%' }
@@ -303,8 +322,8 @@ export default defineNuxtConfig({
     notes: [
       'The module is before 1.0 and its API still changes between releases. Go by these pages and the changelog rather than by memory of an older version.',
       'The package is `@treygrr/nuxt-airplane` and its options live under the `airplane` key of `nuxt.config.ts`.',
-      'The composables are `useAirplaneQuery` (called `useQuery` before 0.7.0), `useOnlineQuery`, `useMutation`, `useSync` and `useAirplane`. They and the `define*` helpers are auto-imported.',
-      'Handlers are files in `app/airplane/` that default-export `defineQueryHandler(s)`, `defineMutationHandler(s)`, `defineAirplaneStores` or `defineAirplaneRequest`.',
+      'The composables are `useAirplaneQuery` (called `useQuery` before 0.7.0), `useOnlineQuery`, `useAirplaneSubscription`, `useMutation`, `useSync` and `useAirplane`. They and the `define*` helpers are auto-imported.',
+      'Handlers are files in `app/airplane/` that default-export `defineQueryHandler(s)`, `defineMutationHandler(s)`, `defineSubscriptionHandler(s)`, `defineAirplaneStores` or `defineAirplaneRequest`.',
       'A query shows nothing offline unless its handler has a `read`, or `store: \'result\'`. `useOnlineQuery` is for queries that are only ever answered by the server.',
       'The local database lives in the browser. Only `useOnlineQuery` asks during server-side rendering.',
       'Each link above is the page as Markdown. Add `/raw` before a page\'s path and `.md` after it to get any page that way.'

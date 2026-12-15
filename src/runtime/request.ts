@@ -50,6 +50,21 @@ export interface RequesterOptions {
 }
 
 /**
+ * Static headers from config, then the per-request ones from
+ * `defineAirplaneRequest`. A plain object: a fetch that spreads
+ * `init.headers`, as Nitro's in-process one does, would lose a `Headers`.
+ */
+export async function requestHeaders(options: Pick<RequesterOptions, 'headers' | 'request' | 'runWithContext'>, ctx: AirplaneRequestContext) {
+  const headers = new Headers({ 'content-type': 'application/json', ...options.headers })
+  const { headers: dynamic } = options.request
+  const extra = typeof dynamic === 'function'
+    ? await (options.runWithContext ? options.runWithContext(() => dynamic(ctx)) : dynamic(ctx))
+    : dynamic
+  new Headers(extra ?? undefined).forEach((value, key) => headers.set(key, value))
+  return Object.fromEntries(headers)
+}
+
+/**
  * What a requester learns about the endpoint and keeps: a server that
  * answers `PersistedQueryNotSupported` gets full documents from then on,
  * instead of a wasted round trip per request.
@@ -73,26 +88,11 @@ export function createRequester(options: RequesterOptions, memo: RequesterMemo =
     return doc
   }
 
-  /**
-   * Static headers from config, then the per-request ones from
-   * `defineAirplaneRequest`. A plain object: a fetch that spreads
-   * `init.headers`, as Nitro's in-process one does, would lose a `Headers`.
-   */
-  async function requestHeaders(ctx: AirplaneRequestContext) {
-    const headers = new Headers({ 'content-type': 'application/json', ...options.headers })
-    const { headers: dynamic } = options.request
-    const extra = typeof dynamic === 'function'
-      ? await (options.runWithContext ? options.runWithContext(() => dynamic(ctx)) : dynamic(ctx))
-      : dynamic
-    new Headers(extra ?? undefined).forEach((value, key) => headers.set(key, value))
-    return Object.fromEntries(headers)
-  }
-
   async function post<T>(ctx: AirplaneRequestContext, payload: Record<string, unknown>) {
     const doFetch = options.request.fetch ?? options.fetch ?? globalThis.fetch
     const res = await doFetch(options.endpoint, {
       method: 'POST',
-      headers: await requestHeaders(ctx),
+      headers: await requestHeaders(options, ctx),
       credentials: options.request.credentials,
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(options.request.timeout ?? 30_000),

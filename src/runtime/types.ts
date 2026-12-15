@@ -12,6 +12,10 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   interface NuxtAirplaneMutations {}
 
+  /** Same as {@link NuxtAirplaneQueries}, for subscription documents. */
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  interface NuxtAirplaneSubscriptions {}
+
   /**
    * Row types of the tables, so `db.<table>` is typed inside handlers. The
    * generated `types/nuxt-airplane.d.ts` fills it with one entry per type the
@@ -47,11 +51,18 @@ declare global {
 
 export type QueryName = keyof NuxtAirplaneQueries & string
 export type MutationName = keyof NuxtAirplaneMutations & string
+export type SubscriptionName = keyof NuxtAirplaneSubscriptions & string
 
 export type QueryResult<N extends QueryName> = NuxtAirplaneQueries[N] extends { result: infer R } ? R : never
 export type QueryVariables<N extends QueryName> = NuxtAirplaneQueries[N] extends { variables: infer V } ? V : never
 export type MutationResult<N extends MutationName> = NuxtAirplaneMutations[N] extends { result: infer R } ? R : never
 export type MutationVariables<N extends MutationName> = NuxtAirplaneMutations[N] extends { variables: infer V } ? V : never
+/**
+ * One event of a subscription. Without the root's `__typename`, which codegen's
+ * `nonOptionalTypename` types but GraphQL does not allow a subscription to ask for.
+ */
+export type SubscriptionResult<N extends SubscriptionName> = NuxtAirplaneSubscriptions[N] extends { result: infer R } ? (R extends { __typename: string } ? Omit<R, '__typename'> : R) : never
+export type SubscriptionVariables<N extends SubscriptionName> = NuxtAirplaneSubscriptions[N] extends { variables: infer V } ? V : never
 
 /**
  * Local variables: values a caller passes next to an operation's own, which
@@ -67,9 +78,10 @@ export type NoClash<V> = { [K in keyof V]?: never }
  * Carried, in its type only, by what the define* helpers return: the local
  * variables each operation's handler declares. Nothing is there at runtime.
  */
-export interface LocalsTag<Q = unknown, M = unknown> {
+export interface LocalsTag<Q = unknown, M = unknown, S = unknown> {
   readonly '~queryLocals'?: Q
   readonly '~mutationLocals'?: M
+  readonly '~subscriptionLocals'?: S
 }
 
 type LocalsIn<E, N extends string, K extends keyof LocalsTag> = E extends { readonly [P in K]?: infer M }
@@ -82,11 +94,15 @@ type Found<L> = [L] extends [never] ? Record<never, never> : L
 export type QueryLocals<N extends QueryName> = Found<LocalsIn<NuxtAirplaneHandlerExports[keyof NuxtAirplaneHandlerExports], N, '~queryLocals'>>
 /** The local variables the handler of mutation `N` declares, with the types of their defaults. */
 export type MutationLocals<N extends MutationName> = Found<LocalsIn<NuxtAirplaneHandlerExports[keyof NuxtAirplaneHandlerExports], N, '~mutationLocals'>>
+/** The local variables the handler of subscription `N` declares, with the types of their defaults. */
+export type SubscriptionLocals<N extends SubscriptionName> = Found<LocalsIn<NuxtAirplaneHandlerExports[keyof NuxtAirplaneHandlerExports], N, '~subscriptionLocals'>>
 
 /** What `useAirplaneQuery` takes: the query's variables, and any of its handler's local variables. */
 export type QueryInput<N extends QueryName> = QueryVariables<N> & Partial<Omit<QueryLocals<N>, keyof QueryVariables<N>>>
 /** What `mutate` takes: the mutation's variables, and any of its handler's local variables. */
 export type MutationInput<N extends MutationName> = MutationVariables<N> & Partial<Omit<MutationLocals<N>, keyof MutationVariables<N>>>
+/** What `useAirplaneSubscription` takes: the subscription's variables, and any of its handler's local variables. */
+export type SubscriptionInput<N extends SubscriptionName> = SubscriptionVariables<N> & Partial<Omit<SubscriptionLocals<N>, keyof SubscriptionVariables<N>>>
 
 /** What the runtime knows about an inferred table: the field it is keyed on. */
 export interface EntityInfo {
@@ -415,6 +431,41 @@ export interface QueryHandler<N extends QueryName = QueryName, L extends Locals 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type QueryHandlers = { [N in QueryName]?: QueryHandler<N, any> }
 
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface SubscriptionHandler<N extends SubscriptionName = SubscriptionName, L extends Locals = {}> {
+  /**
+   * Local variables and their defaults: values `useAirplaneSubscription`
+   * takes next to the subscription's own, which only `read` gets, as `local`.
+   * They are never sent, and changing one leaves the connection alone.
+   */
+  local?: L & NoClash<SubscriptionVariables<N>>
+  /**
+   * Writes one event into the tables. Runs inside a Dexie transaction, one
+   * event after another. Every query that reads what it wrote follows.
+   *
+   * Every tab that is subscribed gets the event and stores it, so write what
+   * it says (`put`, `update` to a value) rather than add to what is there.
+   *
+   * `'result'` keeps the last event whole instead, one per set of variables.
+   */
+  store?: 'result' | ((ctx: QueryHandlerContext<SubscriptionVariables<N>>, data: SubscriptionResult<N>) => unknown)
+  /**
+   * Builds `data` from the tables, live, online or not, as a query's `read`
+   * does. Without it `data` is the last event.
+   */
+  read?: (ctx: QueryReadContext<SubscriptionVariables<N>, L>) =>
+    SubscriptionResult<N> | null | undefined | Promise<SubscriptionResult<N> | null | undefined>
+  /**
+   * Queries to ask again once the connection is back after a gap, since what
+   * the server sent meanwhile is lost. Defaults to the mounted queries that
+   * fill a table `store` writes.
+   */
+  refetch?: QueryName[]
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SubscriptionHandlers = { [N in SubscriptionName]?: SubscriptionHandler<N, any> }
+
 /** Extra Dexie tables, in Dexie's `stores()` syntax. */
 export interface AirplaneStores {
   stores: Record<string, string>
@@ -454,6 +505,8 @@ export interface AirplaneRequestOptions {
    * Whether an error answer to a queued mutation says nothing about that
    * mutation (the session expired, the server is busy), so it should stay
    * queued and the sync stop until the next attempt, like a network failure.
+   * A subscription answered that way is opened again later; any other error
+   * answer ends it.
    * By default: HTTP 401, 429 and 5xx, and the codes `UNAUTHENTICATED`,
    * `TOO_MANY_REQUESTS` and `RATE_LIMITED`.
    */
@@ -465,11 +518,19 @@ export interface AirplaneRequestOptions {
    * an API that cannot take concurrent mutations from one client.
    */
   concurrency?: number
+  /**
+   * What a subscription socket introduces itself with, for subscriptions over
+   * WebSocket, where a browser cannot send headers: the payload of
+   * `connection_init`, or a function returning it, run for every connection
+   * like `headers`. Defaults to what `headers` gives, by lower-case name:
+   * `{ authorization: 'Bearer …' }`.
+   */
+  connectionParams?: Record<string, unknown> | ((ctx: AirplaneRequestContext) => Record<string, unknown> | undefined | Promise<Record<string, unknown> | undefined>)
 }
 
 /** Marks what a file under the handlers directory default-exports. */
 export const HANDLER_KIND: unique symbol = Symbol.for('nuxt-airplane:kind')
-export type HandlerKind = 'mutations' | 'queries' | 'stores' | 'request'
+export type HandlerKind = 'mutations' | 'queries' | 'subscriptions' | 'stores' | 'request'
 
 export interface GraphQLError {
   message: string
@@ -511,6 +572,12 @@ export { isTempId } from './tempIds'
 /** Whether a row holds every one of the given fields, typed as holding them: for a `read` that needs fields a row may lack. */
 export { hasFields } from './hasFields'
 
+/** How subscriptions reach the server; see the `subscriptions` module option. Empty strings mean the default. */
+export interface SubscriptionsConfig {
+  endpoint?: string
+  protocol?: 'sse' | 'ws' | ''
+}
+
 export interface AirplaneRuntimeConfig {
   endpoint: string
   dbName: string
@@ -524,6 +591,8 @@ export interface AirplaneRuntimeConfig {
   worker?: boolean
   /** Start held offline until the user chooses otherwise; see the `startOffline` module option. */
   startOffline?: boolean
+  /** Where subscriptions go and over what; see the `subscriptions` module option. */
+  subscriptions?: SubscriptionsConfig
 }
 
 /**

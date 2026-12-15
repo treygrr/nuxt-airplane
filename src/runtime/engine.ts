@@ -23,6 +23,7 @@ import type {
   QueryHandler,
   QueryHandlers,
   ReconcileContext,
+  SubscriptionHandlers,
 } from './types'
 
 /** What the engine is built from: the database's name and shape, the documents and the handlers. */
@@ -39,6 +40,7 @@ export interface AirplaneEngineOptions {
   unusedEntities?: string[]
   mutationHandlers: MutationHandlers
   queryHandlers: QueryHandlers
+  subscriptionHandlers?: SubscriptionHandlers
   stores: AirplaneStores
 }
 
@@ -74,7 +76,7 @@ export function openDatabase(options: Pick<AirplaneEngineOptions, 'dbName' | 'en
 }
 
 export function createEngine(options: AirplaneEngineOptions, { db, opened }: { db: AirplaneDexie, opened: Promise<unknown> } = openDatabase(options)): AirplaneEngine {
-  const { documents, mutationHandlers, queryHandlers } = options
+  const { documents, mutationHandlers, queryHandlers, subscriptionHandlers } = options
 
   const cacheKey = cacheKeyOf(options)
 
@@ -116,8 +118,9 @@ export function createEngine(options: AirplaneEngineOptions, { db, opened }: { d
     return doc
   }
 
+  /** A query's handler, or a subscription's: an event is stored as a response is. */
   function queryHandler(name: string): QueryHandler | undefined {
-    return (queryHandlers as Record<string, QueryHandler | undefined>)[name]
+    return ({ ...subscriptionHandlers, ...queryHandlers } as Record<string, QueryHandler | undefined>)[name]
   }
 
   function mutationHandler(name: string): MutationHandler | undefined {

@@ -1,5 +1,5 @@
 // Order history, newest first. An order's status moves on by itself on the
-// server, so a mounted order list goes stale until it is refetched.
+// server; ../subscriptions/order-changed.ts keeps the rows up with it.
 
 import { replaceAll } from '../../lib/airplane'
 
