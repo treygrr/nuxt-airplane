@@ -285,6 +285,9 @@ describe('the tables a hook uses', () => {
     expect(tablesInCode('({ db }) => db.SiteItem.toArray()', names)).toEqual(['SiteItem'])
     expect(tablesInCode('({ db }) => db.table("Order").get(1)', names)).toEqual(['Order'])
     expect(tablesInCode('() => "Order a Site"', names)).toEqual([])
+    // Names are matched as they are, whatever characters they have.
+    expect(tablesInCode('db.table("a.b")', ['a.b', 'a+b', 'a\\'])).toEqual(['a.b'])
+    expect(tablesInCode('db.table("axb")', ['a.b'])).toEqual([])
   })
 })
 

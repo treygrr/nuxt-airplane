@@ -30,7 +30,7 @@ const WRITING = new Set(['store', 'apply', 'reconcile', 'revert'])
 /** The tables a hook's code reaches by name: `db.Site`, `db.table('Site')`. */
 export function tablesInCode(code: string, names: string[]) {
   return names.filter((name) => {
-    const word = name.replace(/\$/g, '\\$&')
+    const word = name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
     return new RegExp(`\\.\\s*${word}(?![\\w$])|(?:table\\(|\\[)\\s*(['"\`])${word}\\1`).test(code)
   })
 }
