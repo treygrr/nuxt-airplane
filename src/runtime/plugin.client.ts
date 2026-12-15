@@ -2,6 +2,7 @@ import { defineNuxtPlugin, useRuntimeConfig } from '#app'
 import { documents, documentsHash, entities, unusedEntities } from '#nuxt-airplane/documents'
 import { handlers } from '#nuxt-airplane/handlers'
 import { createWorker } from '#nuxt-airplane/worker'
+import { createDevtools, files } from '#nuxt-airplane/devtools'
 import { createAirplaneClient } from './client'
 import { collect } from './collect'
 import { remoteEngine, type Port } from './worker'
@@ -22,13 +23,17 @@ export default defineNuxtPlugin({
       console.warn('[nuxt-airplane] Could not start the worker, running the handlers on the page:', error)
     }
     const remote = worker ? remoteEngine(worker as unknown as Port, { ...config, documents: documents as Record<string, OperationDocument>, documentsHash, entities: entities as Record<string, EntityInfo>, unusedEntities }) : undefined
+    // In development, and nothing at all in a production build.
+    const devtools = (createDevtools as typeof import('./devtools/bridge').createDevtools | undefined)?.({ documents: documents as Record<string, OperationDocument>, files, worker: worker as unknown as Port | undefined })
+    const collected = collect(handlers)
     const airplane = createAirplaneClient({
       ...config,
       documents: documents as Record<string, OperationDocument>,
       documentsHash,
       entities: entities as Record<string, EntityInfo>,
       unusedEntities,
-      ...collect(handlers),
+      ...(devtools ? devtools.trace(collected) : collected),
+      tap: devtools?.tap,
       runWithContext: fn => nuxtApp.runWithContext(fn),
       remote,
       // Nothing is sent before the page has hydrated: a plugin of the app
@@ -39,6 +44,7 @@ export default defineNuxtPlugin({
     // Once the first page is in: its layout and page hydrate when the root
     // suspense resolves, after `app:mounted`.
     nuxtApp.hooks.hookOnce('app:suspense:resolve', () => airplane.start())
+    devtools?.attach(airplane)
     return { provide: { airplane } }
   },
 })

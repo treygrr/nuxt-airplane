@@ -9,7 +9,7 @@ import { reactive, computed, shallowRef, readonly } from 'vue'
 import { isQuotaError } from './db'
 import { cacheKeyOf, createEngine, openDatabase, type AirplaneEngineOptions } from './engine'
 import { UnresolvedTempIdError, heldBack, queryKey, queryRead, queuedRows, readQueryTableMap, readTempIdMap, requeueStuckRows, resultAccessor, sameRow, splitVariables, substituteTempIds, uuid, withDependents } from './helpers'
-import { createRequester } from './request'
+import { createRequester, type Requester } from './request'
 import { createSubscriber } from './subscribe'
 import { createSubscriptions } from './subscriptions'
 import {
@@ -42,6 +42,8 @@ export interface AirplaneClientOptions extends AirplaneRuntimeConfig, AirplaneEn
   autoStart?: boolean
   /** Where the "work offline" choice is kept. Default `localStorage`, where there is one. */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null
+  /** Sees every write and every request go by. For the DevTools tab, in development. */
+  tap?: { engine: (write: AirplaneEngine) => AirplaneEngine, request: (send: Requester) => Requester }
 }
 
 /** The key the "work offline" choice is kept under, per database. */
@@ -93,7 +95,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
 
   /** Everything that writes to the tables: here, or in the worker. */
   const engine = createEngine(options, { db, opened })
-  const write = options.remote ?? engine
+  const write = options.tap ? options.tap.engine(options.remote ?? engine) : options.remote ?? engine
 
   /** Deploy key from config plus the documents hash: either changing busts the cache. */
   const cacheKey = cacheKeyOf(options)
@@ -280,7 +282,7 @@ export function createAirplaneClient(options: AirplaneClientOptions) {
   }
 
   /** Sends one operation and resolves with its data; see `request.ts`. */
-  const request = createRequester(options)
+  const request = options.tap ? options.tap.request(createRequester(options)) : createRequester(options)
 
   // --------------------------------------------------------------------------
   // Queries

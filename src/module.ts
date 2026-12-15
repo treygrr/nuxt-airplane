@@ -15,7 +15,8 @@ import type { Plugin } from 'vite'
 import { hash } from 'ohash'
 import { glob } from 'tinyglobby'
 import { generateTypes, loadDocuments, loadSchema, type LoadedDocuments } from './codegen'
-import { generateHandlerFiles } from './scaffold'
+import { declaresHandler, generateHandlerFiles } from './scaffold'
+import { devtoolsOn, setupDevtools } from './devtools'
 import { loadStoreFiles, renderSchema } from './schema'
 import { DEFINE_HELPERS, WRAP_HINT, defaultExportHelper, findUntaggedDefaultExport, mentionedTables } from './handlers'
 import type { PersistedQueriesMode, SubscriptionsConfig } from './runtime/types'
@@ -454,7 +455,9 @@ export default defineNuxtModule<ModuleOptions>({
         `import ${JSON.stringify(resolver.resolve('./runtime/worker-globals'))}`,
         `import { startWorker } from ${JSON.stringify(resolver.resolve('./runtime/worker'))}`,
         handlerImports(files),
-        `startWorker([${handlerList(files)}])`,
+        ...(devtoolsOn(nuxt)
+          ? [`import { traceHandlers } from ${JSON.stringify(resolver.resolve('./runtime/devtools/trace'))}`, `startWorker([${handlerList(files)}], undefined, (collected, post) => traceHandlers(collected, trace => post({ trace })))`]
+          : [`startWorker([${handlerList(files)}])`]),
         '',
       ].join('\n')
       if (await readFile(workerEntry, 'utf8').catch(() => null) === contents) return
@@ -486,6 +489,28 @@ export default defineNuxtModule<ModuleOptions>({
       })
     }
     nuxt.options.alias['#nuxt-airplane/worker'] = workerTemplate.dst
+
+    // ------------------------------------------------------------------
+    // Nuxt DevTools
+    // ------------------------------------------------------------------
+
+    /** In development with DevTools on; a build gets `undefined` and none of the code. */
+    const devtools = setupDevtools(nuxt, { main: await resolver.resolvePath('./runtime/devtools/ui/main') })
+    const devtoolsTemplate = addTemplate({
+      filename: 'nuxt-airplane/devtools.mjs',
+      write: true,
+      getContents: async () => {
+        if (!devtools) return 'export const createDevtools = undefined\nexport const files = undefined\n'
+        const dir = join(srcDir, options.handlers.dir)
+        const sources = await Promise.all((await glob(['**/*.{ts,js,mts,mjs}'], { cwd: dir, absolute: true })).sort().map(async file => [file, await readFile(file, 'utf8')] as const))
+        const files = Object.fromEntries(Object.values(docs.operations).flatMap(({ name }) => {
+          const file = sources.find(([, source]) => declaresHandler(source, name))?.[0]
+          return file ? [[name, { file, label: relative(nuxt.options.rootDir, file).split(sep).join('/') }]] : []
+        }))
+        return `export { createDevtools } from ${JSON.stringify(resolver.resolve('./runtime/devtools/bridge'))}\nexport const files = ${JSON.stringify(files, null, 2)}\n`
+      },
+    })
+    nuxt.options.alias['#nuxt-airplane/devtools'] = devtoolsTemplate.dst
 
     // Public types (AirplaneDexie, MutationHandler, …) for handler helpers.
     nuxt.options.alias['#nuxt-airplane'] = resolver.resolve('./runtime/types')

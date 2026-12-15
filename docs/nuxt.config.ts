@@ -126,6 +126,13 @@ const llmsSections: Record<string, Record<string, string>> = {
     'Cache busting and schema changes': 'Changing `database.cacheKey` or a `.gql` document wipes cached data and keeps the outbox. A database that can no longer be opened (a lowered store version) is recreated, which does drop the outbox.',
     'Reporting': 'How to report a security issue: a private advisory on the GitHub repository, not a public issue.'
   },
+  '/guide/devtools': {
+    Operations: 'The Airplane tab in Nuxt DevTools, there in development with no setup. Lists every operation with its handler file and hooks, points out missing ones, and runs an operation with JSON variables. A mutation run there is real.',
+    Activity: 'A timeline per operation with timings, hooks, retries and errors: requested and stored for a query, queued to taken off the queue for a mutation, one entry per subscription event.',
+    Queue: 'The unsent changes, what each waits for, and buttons to retry or roll back.',
+    Tables: 'Rows of the local database as the app shows them, with the server\'s version where an unsent change touched one. Read-only.',
+    'Only in development': 'Nothing of the tab or its recording is in a production build. It follows `devtools.enabled` and needs Vite.'
+  },
   '/api/use-airplane-query': {
     Parameters: '`name`, `variables` (the query\'s and any local variables its handler declares: an object, a ref or a getter), `options.fetch` and `options.enabled`.',
     Returns: 'The `UseAirplaneQueryReturn` interface (`data`, `loading`, `fetching`, `error`, `updatedAt`, `refresh`) and the `QueryInput<N>` type.',
